@@ -4,7 +4,7 @@
   const input = document.getElementById("q");
   const history = [];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const EXAMPLES = ["아이스 아메리카노 레시피 알려줘", "어제 리뷰가 안 좋았던 매장은?", "QSC 점수 낮은 매장", "교육 이수율 어디서 봐?", "점검표 새로 만들고 싶어"];
+  const EXAMPLES = ["아이스 아메리카노 레시피 알려줘", "어제 리뷰가 안 좋았던 매장은?", "QSC 점수 낮은 매장", "교육 이수율 어디서 봐?", "직원 월급 어디서 줘?"];
 
   document.getElementById("fab").onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) input.focus(); };
   document.getElementById("close").onclick = () => (panel.hidden = true);
@@ -37,7 +37,7 @@
     const wait = add("a", "…"); wait.classList.add("typing");
     try {
       const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, history, brand_id: 298 }) });
+        body: JSON.stringify({ message: text, history, brand_id: 298, role: "staff" }) });
       const out = await r.json();
       wait.remove(); add("a", out.answer);
       history.push({ role: "user", content: text }, { role: "assistant", content: out.answer });

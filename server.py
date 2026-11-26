@@ -22,17 +22,19 @@ class ChatIn(BaseModel):
     message: str
     history: list[dict] = []
     brand_id: int = 298
+    role: str = T.DEFAULT_ROLE   # staff=본사직원, master=본부 마스터
 
 
 @app.post("/api/chat")
 def chat(body: ChatIn):
-    return agent.reply(body.message.strip(), body.history, body.brand_id)
+    return agent.reply(body.message.strip(), body.history, body.brand_id, body.role)
 
 
 @app.get("/api/info")
 def info():
     return {"mode": agent.MODE, "model": agent.MODEL if agent.MODE == "claude" else None, "today": T.TODAY.isoformat(),
-            "search": "embedding" if E.available() else "keyword"}
+            "search": "embedding" if E.available() else "keyword",
+            "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE]}
 
 
 DATASETS = {"menu": lambda: T.MENU, "recipes": lambda: T.RECIPES, "manuals": lambda: T.MANUALS,
