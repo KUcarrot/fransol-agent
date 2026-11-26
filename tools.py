@@ -21,6 +21,16 @@ def _load(name):
 
 
 MENU = _load("menu_map")["menus"]
+ROLE_NAMES = {"master": "본부 마스터", "staff": "본사직원"}
+DEFAULT_ROLE = "staff"   # 본사직원 계정 기준으로 동작
+
+
+def can_see(menu, role):
+    return role in menu.get("roles", ["master"])
+
+
+def menu_by_id(menu_id):
+    return next(x for x in MENU if x["id"] == menu_id)
 RECIPES, MANUALS = _load("recipes"), _load("manuals")
 REVIEWS, QSC, SHOPS = _load("reviews"), _load("qsc"), _load("shops")
 SHOP_NAMES = [s["name"] for s in SHOPS]
@@ -135,7 +145,7 @@ def _recipe_texts():
 def _manual_texts():
     keys, texts = [], []
     for m in MANUALS:
-        for t in [m["title"], f'{m["category"]} {m["title"]}', *m["body"]]:
+        for t in [m["title"], f'{m["category1"]} {m["category2"]} {m["title"]}', *m["body"]]:
             keys.append(m["id"]); texts.append(t)
     return keys, texts
 
@@ -149,7 +159,9 @@ def _menu_texts():
 
 
 # ---------------- 도구 1: 매뉴얼·레시피 검색 ----------------
-def search_docs(query, kind="any", brand_id=298, limit=3):
+# 비공개 문서(공개 여부 = 비공개)는 내용을 돌려주지 않는다.
+# 가장 잘 맞는 문서가 비공개면 {"private": True, 제목만}을 1등으로 돌려줘 '비공개 문서'라고 안내하게 한다.
+def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE):
     hits = []
     if kind in ("any", "recipe"):
         emb = _emb_scores("recipe", _recipe_texts, query)
@@ -157,18 +169,27 @@ def search_docs(query, kind="any", brand_id=298, limit=3):
             s = _kw(_score(query, [r["title"], *r["aliases"]]), emb) + emb.get(r["id"], 0)
             if s >= 1.5:
                 hits.append((s, {"kind": "recipe", "id": r["id"], "title": r["title"],
-                                 "category": f'{r["category1"]} > {r["category2"]}',
+                                 "category": f'{r["category1"]} > {r["category2"]}', "label": r["label"],
                                  "ingredients": r["ingredients"], "steps": r["steps"],
                                  "path": path_for("recipe", brand_id, keyword=r["title"], id=r["id"])}))
     if kind in ("any", "manual"):
         emb = _emb_scores("manual", _manual_texts, query)
         for m in MANUALS:
-            s = _kw(_score(query, [m["title"], m["category"]] + m["body"]), emb) + emb.get(m["id"], 0)
+            s = _kw(_score(query, [m["title"], m["category1"], m["category2"]] + m["body"]), emb) + emb.get(m["id"], 0)
             if s >= 1.5:
-                hits.append((s, {"kind": "manual", "id": m["id"], "title": m["title"], "category": m["category"],
+                hits.append((s, {"kind": "manual", "id": m["id"], "title": m["title"], "category": f'{m["category1"]} > {m["category2"]}', "label": m["label"],
                                  "body": m["body"], "path": path_for("manual", brand_id, id=m["id"])}))
     hits.sort(key=lambda x: -x[0])
-    return [h for _, h in hits[:limit]]
+    src = {("recipe", r["id"]): r for r in RECIPES} | {("manual", m["id"]): m for m in MANUALS}
+    out = []
+    for i, (_, h) in enumerate(hits):
+        if src[(h["kind"], h["id"])]["is_public"]:
+            out.append(h)
+        elif i == 0:
+            out.append({"kind": h["kind"], "title": h["title"], "private": True})
+        if len(out) >= limit:
+            break
+    return out
 
 
 # ---------------- 도구 2: 리뷰 집계 ----------------
@@ -179,9 +200,12 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298):
         by_shop[r["shop"]].append(r)
     ranking = []
     for s, rs in by_shop.items():
-        neg = [r for r in rs if r["rating"] <= 2]
+        neg = [r for r in rs if r["sentiment"] == "부정"]
         ranking.append({"shop": s, "reviews": len(rs), "avg_rating": round(sum(r["rating"] for r in rs) / len(rs), 2),
-                        "negative": len(neg), "top_issues": [t for t, _ in Counter(r["topic"] for r in neg).most_common(2)],
+                        "avg_ai_score": round(sum(r["ai_score"] for r in rs) / len(rs)),
+                        "negative": len(neg), "top_issues": [t for t, _ in Counter(r["category"] for r in neg).most_common(2)],
+                        "issue_counts": dict(Counter(r["category"] for r in neg).most_common(3)),
+                        "unanswered_negative": sum(1 for r in neg if not r["has_reply"]),
                         "sample_negative": [r["text"] for r in neg[:3]],
                         "path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, shop=s)})
     ranking.sort(key=lambda x: (x["avg_rating"], -x["negative"]))
@@ -215,7 +239,8 @@ def get_qsc_results(shop=None, brand_id=298):
 CREATE_WORDS = ["만들", "생성", "새로", "추가", "등록"]
 
 
-def find_screen(query, brand_id=298, limit=3):
+def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE):
+    """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다."""
     scored = []
     emb = _emb_scores("menu", _menu_texts, query)
     for m in MENU:
@@ -223,13 +248,20 @@ def find_screen(query, brand_id=298, limit=3):
         if s > 1.5:
             scored.append((s, m))
     scored.sort(key=lambda x: -x[0])
+    denied = None
+    if scored and not can_see(scored[0][1], role):
+        m = scored[0][1]
+        denied = {"name": m["name"], "location": m["group"], "desc": m["desc"]}
+    allowed = [(sc, m) for sc, m in scored if can_see(m, role)]
     wants_create = any(w in query for w in CREATE_WORDS)
     out = []
-    for _, m in scored[:limit]:
+    for _, m in allowed[:limit]:
         params = {}
         if wants_create and m.get("search_params"):
             params = {k: "true" for k in m["search_params"]}
         out.append({"name": m["name"], "location": m["group"], "desc": m["desc"],
                     "path": path_for(m["id"], brand_id, **params),
                     "opens_create_form": bool(params)})
+    if denied:
+        return {"denied": denied, "role": ROLE_NAMES.get(role, role), "alternatives": out}
     return out

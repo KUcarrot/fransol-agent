@@ -3,6 +3,12 @@
 프랜솔 PC웹 우측 하단(지금 채널톡 자리)에 들어갈 AI 도우미 프로토타입입니다.
 **실데이터를 쓰지 않습니다.** 모든 매장·리뷰·QSC·레시피는 `gen_data.py`로 만든 더미 데이터입니다.
 
+**본사직원 계정 기준**으로 동작합니다(2026-11-26, 본사직원0082 계정에서 확인).
+- 메뉴: 본사직원에게 보이는 20개만 안내합니다. 노무·매장리스트·멤버·전자계약처럼 권한 밖 메뉴를 물으면 "본사직원 계정에서는 볼 수 없어요"라고 답합니다.
+- 데이터 칸: 프랜솔 레시피·매뉴얼·지점별 리뷰현황 화면의 칸 이름과 같게 맞췄습니다(감정, AI 스코어, 리뷰 카테고리, 공개 여부 등).
+- 비공개 레시피·매뉴얼은 내용을 안내하지 않습니다.
+- 역할은 `role`(staff=본사직원, master=본부 마스터)로 바꿀 수 있습니다. 메뉴별 권한은 `data/menu_map.json`의 `roles` 칸.
+
 ## 할 수 있는 것
 
 | 단계 | 예시 질문 | 결과 |
@@ -17,7 +23,8 @@
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn anthropic fastembed
-python3 gen_data.py                       # 더미 데이터 생성 (이미 data/에 있음)
+.venv/bin/pip install openpyxl            # (선택) 더미 데이터 엑셀 출력용
+.venv/bin/python gen_data.py              # 더미 데이터 생성 → data/*.json + output/더미데이터.xlsx
 .venv/bin/uvicorn server:app --port 8082  # http://localhost:8082
 ```
 
@@ -35,7 +42,8 @@ python3 gen_data.py                       # 더미 데이터 생성 (이미 data
 
 ```
 data/menu_map.json   실제 프랜솔 메뉴 30개 화면의 위치·주소·설명·키워드
-data/*.json          더미 데이터 (매장 12, 레시피 22, 매뉴얼 10, 리뷰 723, QSC 24)
+data/*.json          더미 데이터 (매장 12, 레시피 23, 매뉴얼 11, 리뷰 732, QSC 24) — 프랜솔 화면 칸 구조
+templates/           팀원용 가상 데이터 입력 양식(엑셀)
 tools.py             에이전트 도구 4개: 문서 검색 / 리뷰 집계 / QSC 조회 / 화면 찾기 (키워드 + 임베딩 점수)
 embed.py             임베딩 검색: 질문 유형 판단(예시 문장과 비교), 문서·메뉴 벡터 캐시(data/.embed_cache)
 compare.py           같은 질문을 키워드 검색 vs 임베딩 검색으로 돌려 나란히 비교

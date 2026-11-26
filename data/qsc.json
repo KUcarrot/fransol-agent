@@ -1,33 +1,33 @@
 [
  {
   "shop": "강남역점",
-  "date": "2026-10-15",
+  "date": "2026-10-16",
   "inspector": "SV 박OO",
   "total": 94,
   "by_category": {
-   "Q": 87,
-   "S": 100,
+   "Q": 93,
+   "S": 93,
    "C": 95
   },
   "items": [
    {
     "category": "Q",
     "item": "레시피 준수(계량)",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
    {
     "category": "Q",
     "item": "음료 온도",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
    {
     "category": "Q",
     "item": "원재료 소비기한 표기",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -41,7 +41,7 @@
    {
     "category": "S",
     "item": "주문 정확도",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
@@ -62,14 +62,14 @@
    {
     "category": "C",
     "item": "테이블·바닥 청결",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
    {
     "category": "C",
     "item": "화장실 청결",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -85,19 +85,19 @@
  },
  {
   "shop": "홍대입구점",
-  "date": "2026-10-15",
-  "inspector": "SV 김OO",
-  "total": 98,
+  "date": "2026-10-14",
+  "inspector": "SV 이OO",
+  "total": 94,
   "by_category": {
    "Q": 93,
-   "S": 100,
-   "C": 100
+   "S": 93,
+   "C": 95
   },
   "items": [
    {
     "category": "Q",
     "item": "레시피 준수(계량)",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
@@ -111,7 +111,7 @@
    {
     "category": "Q",
     "item": "원재료 소비기한 표기",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -132,7 +132,7 @@
    {
     "category": "S",
     "item": "대기 시간 관리",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
@@ -160,7 +160,7 @@
    {
     "category": "C",
     "item": "냉장고 정리",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    }
@@ -169,26 +169,26 @@
  },
  {
   "shop": "잠실새내점",
-  "date": "2026-10-18",
+  "date": "2026-10-12",
   "inspector": "SV 김OO",
-  "total": 94,
+  "total": 98,
   "by_category": {
    "Q": 93,
-   "S": 93,
-   "C": 95
+   "S": 100,
+   "C": 100
   },
   "items": [
    {
     "category": "Q",
     "item": "레시피 준수(계량)",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
    {
     "category": "Q",
     "item": "음료 온도",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -216,14 +216,14 @@
    {
     "category": "S",
     "item": "대기 시간 관리",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
    {
     "category": "C",
     "item": "바 청결",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -253,11 +253,11 @@
  },
  {
   "shop": "성수점",
-  "date": "2026-10-13",
-  "inspector": "SV 박OO",
-  "total": 94,
+  "date": "2026-10-14",
+  "inspector": "SV 이OO",
+  "total": 96,
   "by_category": {
-   "Q": 93,
+   "Q": 100,
    "S": 93,
    "C": 95
   },
@@ -265,7 +265,7 @@
    {
     "category": "Q",
     "item": "레시피 준수(계량)",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -337,12 +337,96 @@
  },
  {
   "shop": "판교점",
-  "date": "2026-10-16",
-  "inspector": "SV 이OO",
-  "total": 92,
+  "date": "2026-10-18",
+  "inspector": "SV 박OO",
+  "total": 96,
   "by_category": {
    "Q": 93,
-   "S": 80,
+   "S": 100,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "수원역점",
+  "date": "2026-10-18",
+  "inspector": "SV 박OO",
+  "total": 86,
+  "by_category": {
+   "Q": 93,
+   "S": 60,
    "C": 100
   },
   "items": [
@@ -370,6 +454,426 @@
    {
     "category": "S",
     "item": "인사·응대",
+    "score": 3,
+    "max": 5,
+    "note": "피크 시간 응대 지연"
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 3,
+    "max": 5,
+    "note": "피크 시간 응대 지연"
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 3,
+    "max": 5,
+    "note": "피크 시간 응대 지연"
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "부산서면점",
+  "date": "2026-10-13",
+  "inspector": "SV 김OO",
+  "total": 78,
+  "by_category": {
+   "Q": 93,
+   "S": 100,
+   "C": 50
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 3,
+    "max": 5,
+    "note": "청소 기록 누락, 오염 확인"
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 2,
+    "max": 5,
+    "note": "청소 기록 누락, 오염 확인"
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 2,
+    "max": 5,
+    "note": "청소 기록 누락, 오염 확인"
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 3,
+    "max": 5,
+    "note": "청소 기록 누락, 오염 확인"
+   }
+  ],
+  "improved": false
+ },
+ {
+  "shop": "대구동성로점",
+  "date": "2026-10-17",
+  "inspector": "SV 김OO",
+  "total": 96,
+  "by_category": {
+   "Q": 100,
+   "S": 93,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "인천송도점",
+  "date": "2026-10-13",
+  "inspector": "SV 박OO",
+  "total": 96,
+  "by_category": {
+   "Q": 100,
+   "S": 93,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "광주충장로점",
+  "date": "2026-10-17",
+  "inspector": "SV 김OO",
+  "total": 92,
+  "by_category": {
+   "Q": 87,
+   "S": 100,
+   "C": 90
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "대전둔산점",
+  "date": "2026-10-18",
+  "inspector": "SV 이OO",
+  "total": 96,
+  "by_category": {
+   "Q": 100,
+   "S": 87,
+   "C": 100
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
     "score": 4,
     "max": 5,
     "note": ""
@@ -384,7 +888,7 @@
    {
     "category": "S",
     "item": "대기 시간 관리",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -420,13 +924,517 @@
   "improved": true
  },
  {
-  "shop": "수원역점",
-  "date": "2026-10-13",
+  "shop": "일산라페스타점",
+  "date": "2026-10-15",
   "inspector": "SV 이OO",
-  "total": 86,
+  "total": 94,
+  "by_category": {
+   "Q": 93,
+   "S": 100,
+   "C": 90
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "강남역점",
+  "date": "2026-11-12",
+  "inspector": "SV 김OO",
+  "total": 96,
+  "by_category": {
+   "Q": 93,
+   "S": 100,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "홍대입구점",
+  "date": "2026-11-16",
+  "inspector": "SV 박OO",
+  "total": 94,
   "by_category": {
    "Q": 100,
-   "S": 53,
+   "S": 87,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "잠실새내점",
+  "date": "2026-11-12",
+  "inspector": "SV 김OO",
+  "total": 96,
+  "by_category": {
+   "Q": 100,
+   "S": 93,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "성수점",
+  "date": "2026-11-17",
+  "inspector": "SV 박OO",
+  "total": 94,
+  "by_category": {
+   "Q": 100,
+   "S": 87,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "판교점",
+  "date": "2026-11-14",
+  "inspector": "SV 이OO",
+  "total": 96,
+  "by_category": {
+   "Q": 100,
+   "S": 93,
+   "C": 95
+  },
+  "items": [
+   {
+    "category": "Q",
+    "item": "레시피 준수(계량)",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "음료 온도",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "Q",
+    "item": "원재료 소비기한 표기",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "인사·응대",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "주문 정확도",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "S",
+    "item": "대기 시간 관리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "바 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "테이블·바닥 청결",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "화장실 청결",
+    "score": 4,
+    "max": 5,
+    "note": ""
+   },
+   {
+    "category": "C",
+    "item": "냉장고 정리",
+    "score": 5,
+    "max": 5,
+    "note": ""
+   }
+  ],
+  "improved": true
+ },
+ {
+  "shop": "수원역점",
+  "date": "2026-11-13",
+  "inspector": "SV 이OO",
+  "total": 84,
+  "by_category": {
+   "Q": 100,
+   "S": 47,
    "C": 100
   },
   "items": [
@@ -461,7 +1469,7 @@
    {
     "category": "S",
     "item": "주문 정확도",
-    "score": 3,
+    "score": 2,
     "max": 5,
     "note": "피크 시간 응대 지연"
    },
@@ -505,13 +1513,13 @@
  },
  {
   "shop": "부산서면점",
-  "date": "2026-10-14",
+  "date": "2026-11-14",
   "inspector": "SV 김OO",
-  "total": 84,
+  "total": 78,
   "by_category": {
    "Q": 100,
-   "S": 100,
-   "C": 60
+   "S": 87,
+   "C": 55
   },
   "items": [
    {
@@ -545,14 +1553,14 @@
    {
     "category": "S",
     "item": "주문 정확도",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
    {
     "category": "S",
     "item": "대기 시간 관리",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
@@ -566,7 +1574,7 @@
    {
     "category": "C",
     "item": "테이블·바닥 청결",
-    "score": 3,
+    "score": 2,
     "max": 5,
     "note": "청소 기록 누락, 오염 확인"
    },
@@ -585,17 +1593,17 @@
     "note": "청소 기록 누락, 오염 확인"
    }
   ],
-  "improved": true
+  "improved": false
  },
  {
   "shop": "대구동성로점",
-  "date": "2026-10-18",
-  "inspector": "SV 이OO",
-  "total": 96,
+  "date": "2026-11-11",
+  "inspector": "SV 박OO",
+  "total": 94,
   "by_category": {
    "Q": 93,
    "S": 100,
-   "C": 95
+   "C": 90
   },
   "items": [
    {
@@ -643,7 +1651,7 @@
    {
     "category": "C",
     "item": "바 청결",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
@@ -673,13 +1681,13 @@
  },
  {
   "shop": "인천송도점",
-  "date": "2026-10-16",
-  "inspector": "SV 이OO",
-  "total": 98,
+  "date": "2026-11-17",
+  "inspector": "SV 김OO",
+  "total": 96,
   "by_category": {
    "Q": 93,
    "S": 100,
-   "C": 100
+   "C": 95
   },
   "items": [
    {
@@ -692,14 +1700,14 @@
    {
     "category": "Q",
     "item": "음료 온도",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
    {
     "category": "Q",
     "item": "원재료 소비기한 표기",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -734,7 +1742,7 @@
    {
     "category": "C",
     "item": "테이블·바닥 청결",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    },
@@ -757,19 +1765,19 @@
  },
  {
   "shop": "광주충장로점",
-  "date": "2026-10-16",
-  "inspector": "SV 이OO",
-  "total": 90,
+  "date": "2026-11-17",
+  "inspector": "SV 박OO",
+  "total": 96,
   "by_category": {
-   "Q": 93,
-   "S": 87,
+   "Q": 100,
+   "S": 100,
    "C": 90
   },
   "items": [
    {
     "category": "Q",
     "item": "레시피 준수(계량)",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -790,14 +1798,14 @@
    {
     "category": "S",
     "item": "인사·응대",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
    {
     "category": "S",
     "item": "주문 정확도",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -841,347 +1849,11 @@
  },
  {
   "shop": "대전둔산점",
-  "date": "2026-10-14",
-  "inspector": "SV 이OO",
-  "total": 92,
-  "by_category": {
-   "Q": 87,
-   "S": 93,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "일산라페스타점",
-  "date": "2026-10-13",
-  "inspector": "SV 김OO",
-  "total": 96,
-  "by_category": {
-   "Q": 87,
-   "S": 100,
-   "C": 100
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "강남역점",
-  "date": "2026-11-15",
-  "inspector": "SV 이OO",
+  "date": "2026-11-17",
+  "inspector": "SV 박OO",
   "total": 94,
   "by_category": {
-   "Q": 87,
-   "S": 100,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "홍대입구점",
-  "date": "2026-11-11",
-  "inspector": "SV 김OO",
-  "total": 96,
-  "by_category": {
-   "Q": 93,
-   "S": 100,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "잠실새내점",
-  "date": "2026-11-12",
-  "inspector": "SV 김OO",
-  "total": 90,
-  "by_category": {
-   "Q": 87,
+   "Q": 100,
    "S": 93,
    "C": 90
   },
@@ -1196,14 +1868,14 @@
    {
     "category": "Q",
     "item": "음료 온도",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
    {
     "category": "Q",
     "item": "원재료 소비기한 표기",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -1231,91 +1903,7 @@
    {
     "category": "C",
     "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
     "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "성수점",
-  "date": "2026-11-13",
-  "inspector": "SV 김OO",
-  "total": 96,
-  "by_category": {
-   "Q": 100,
-   "S": 93,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
     "max": 5,
     "note": ""
    },
@@ -1329,14 +1917,14 @@
    {
     "category": "C",
     "item": "화장실 청결",
-    "score": 4,
+    "score": 5,
     "max": 5,
     "note": ""
    },
    {
     "category": "C",
     "item": "냉장고 정리",
-    "score": 5,
+    "score": 4,
     "max": 5,
     "note": ""
    }
@@ -1344,9 +1932,9 @@
   "improved": true
  },
  {
-  "shop": "판교점",
+  "shop": "일산라페스타점",
   "date": "2026-11-15",
-  "inspector": "SV 이OO",
+  "inspector": "SV 박OO",
   "total": 100,
   "by_category": {
    "Q": 100,
@@ -1400,594 +1988,6 @@
     "category": "C",
     "item": "바 청결",
     "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "수원역점",
-  "date": "2026-11-17",
-  "inspector": "SV 이OO",
-  "total": 84,
-  "by_category": {
-   "Q": 100,
-   "S": 60,
-   "C": 90
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 3,
-    "max": 5,
-    "note": "피크 시간 응대 지연"
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 3,
-    "max": 5,
-    "note": "피크 시간 응대 지연"
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 3,
-    "max": 5,
-    "note": "피크 시간 응대 지연"
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "부산서면점",
-  "date": "2026-11-13",
-  "inspector": "SV 김OO",
-  "total": 78,
-  "by_category": {
-   "Q": 87,
-   "S": 93,
-   "C": 60
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 3,
-    "max": 5,
-    "note": "청소 기록 누락, 오염 확인"
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 3,
-    "max": 5,
-    "note": "청소 기록 누락, 오염 확인"
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 3,
-    "max": 5,
-    "note": "청소 기록 누락, 오염 확인"
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 3,
-    "max": 5,
-    "note": "청소 기록 누락, 오염 확인"
-   }
-  ],
-  "improved": false
- },
- {
-  "shop": "대구동성로점",
-  "date": "2026-11-12",
-  "inspector": "SV 이OO",
-  "total": 96,
-  "by_category": {
-   "Q": 93,
-   "S": 100,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "인천송도점",
-  "date": "2026-11-11",
-  "inspector": "SV 김OO",
-  "total": 92,
-  "by_category": {
-   "Q": 93,
-   "S": 93,
-   "C": 90
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "광주충장로점",
-  "date": "2026-11-16",
-  "inspector": "SV 김OO",
-  "total": 96,
-  "by_category": {
-   "Q": 93,
-   "S": 100,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "대전둔산점",
-  "date": "2026-11-16",
-  "inspector": "SV 박OO",
-  "total": 96,
-  "by_category": {
-   "Q": 93,
-   "S": 100,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "테이블·바닥 청결",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "화장실 청결",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "냉장고 정리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   }
-  ],
-  "improved": true
- },
- {
-  "shop": "일산라페스타점",
-  "date": "2026-11-12",
-  "inspector": "SV 이OO",
-  "total": 94,
-  "by_category": {
-   "Q": 93,
-   "S": 93,
-   "C": 95
-  },
-  "items": [
-   {
-    "category": "Q",
-    "item": "레시피 준수(계량)",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "음료 온도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "Q",
-    "item": "원재료 소비기한 표기",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "인사·응대",
-    "score": 4,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "주문 정확도",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "S",
-    "item": "대기 시간 관리",
-    "score": 5,
-    "max": 5,
-    "note": ""
-   },
-   {
-    "category": "C",
-    "item": "바 청결",
-    "score": 4,
     "max": 5,
     "note": ""
    },

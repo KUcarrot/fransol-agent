@@ -15,15 +15,16 @@ MODE = os.environ.get("AGENT_MODE") or ("claude" if os.environ.get("ANTHROPIC_AP
 MODEL = os.environ.get("AGENT_MODEL", "claude-opus-5-5")
 
 
-def reply(message, history=None, brand_id=298):
+def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
+    """role: 로그인한 사용자 역할 (staff=본사직원, master=본부 마스터). 권한 없는 메뉴는 안내하지 않는다."""
     if MODE == "claude":
         try:
-            return _claude(message, history or [], brand_id)
+            return _claude(message, history or [], brand_id, role)
         except Exception as e:  # 키 오류·네트워크 문제 시 규칙 모드로 대체
-            out = _rule(message, brand_id)
+            out = _rule(message, brand_id, role)
             out["answer"] = f"(AI 연결 실패: {type(e).__name__} → 기본 모드로 답변)\n\n" + out["answer"]
             return out
-    return _rule(message, brand_id)
+    return _rule(message, brand_id, role)
 
 
 # =====================================================================
@@ -33,7 +34,7 @@ REVIEW_GUIDE = {
     "대기": ("피크 시간 인력 배치를 점검하고, 대기 안내 문구를 사용하도록 안내하세요.", "배달·포장 매뉴얼"),
     "위생": ("즉시 매장 청결 점검을 요청하고, QSC 청결 항목 재점검을 권장합니다.", "위생 관리 매뉴얼"),
     "맛": ("레시피 계량 준수 여부를 확인하세요.", "에스프레소 머신 청소"),
-    "친절": ("응대 교육 재이수를 요청하세요.", "고객 클레임 응대"),
+    "서비스": ("응대 교육 재이수를 요청하세요.", "고객 클레임 응대"),
     "포장": ("포장 절차 준수 여부를 확인하세요.", "배달·포장 매뉴얼"),
 }
 
@@ -68,17 +69,18 @@ def _intent(msg):
     return None, "none"
 
 
-def _rule(msg, brand_id):
+def _rule(msg, brand_id, role=T.DEFAULT_ROLE):
     n = T._norm(msg)
     is_where = any(w in n for w in ["어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶"])
     intent, how = _intent(msg)
-    out = _rule_answer(msg, n, is_where, intent, brand_id)
+    out = _rule_answer(msg, n, is_where, intent, brand_id, role)
     out["intent"] = f"{intent or '-'} ({how})"
     out["search"] = "embedding" if E.available() else "keyword"
+    out["role"] = role
     return out
 
 
-def _rule_answer(msg, n, is_where, intent, brand_id):
+def _rule_answer(msg, n, is_where, intent, brand_id, role):
     # 1) 리뷰
     if intent == "review":
         d1, d2, label = T.resolve_date_range(msg)
@@ -88,8 +90,10 @@ def _rule_answer(msg, n, is_where, intent, brand_id):
             return {"answer": f"{label}에 등록된 리뷰가 없어요.\n\n" + _link("리뷰 화면 열기", st["screen_path"]), "mode": "rule"}
         lines = [f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준" + (f" · {shop}" if shop else ", 평점 낮은 매장 순이에요.")]
         for i, r in enumerate(st["worst_first"][:3], 1):
-            issue = ", ".join(r["top_issues"]) or "특이사항 없음"
-            lines.append(f"{i}. **{r['shop']}** 평균 ★{r['avg_rating']} · 부정 {r['negative']}/{r['reviews']}건 · 주요 불만: {issue}")
+            issue = ", ".join(f"{k} {v}건" for k, v in r["issue_counts"].items()) or "특이사항 없음"
+            lines.append(f"{i}. **{r['shop']}** 평균 ★{r['avg_rating']} · AI 스코어 {r['avg_ai_score']} · 부정 {r['negative']}/{r['reviews']}건"
+                         + (f" (답글 미작성 {r['unanswered_negative']})" if r["unanswered_negative"] else ""))
+            lines.append(f"   - 불만 카테고리: {issue}")
             if r["sample_negative"]:
                 lines.append(f"   - \"{r['sample_negative'][0]}\"")
         worst = st["worst_first"][0]
@@ -132,7 +136,11 @@ def _rule_answer(msg, n, is_where, intent, brand_id):
     kind = intent if intent in ("recipe", "manual") else "any"
     wants_screen = intent == "screen" or any(w in n for w in T.CREATE_WORDS) or is_where
     if not wants_screen or kind != "any":
-        hits = T.search_docs(msg, kind, brand_id)
+        hits = T.search_docs(msg, kind, brand_id, role=role)
+        if hits and hits[0].get("private"):
+            h = hits[0]
+            return {"answer": f"**{h['title']}**은(는) **비공개 {'레시피라' if h['kind'] == 'recipe' else '매뉴얼이라'}** 내용을 안내할 수 없어요.\n"
+                              "공개 여부를 바꾸거나 담당자에게 문의해 주세요.", "mode": "rule"}
         if hits:
             h = hits[0]
             if h["kind"] == "recipe":
@@ -140,7 +148,7 @@ def _rule_answer(msg, n, is_where, intent, brand_id):
                 lines += [f"{i}. {s}" for i, s in enumerate(h["steps"], 1)]
                 lines.append(_link("레시피 화면에서 보기", h["path"]))
             else:
-                lines = [f"**{h['title']}** ({h['category']})"] + [f"- {b}" for b in h["body"]]
+                lines = [f"**{h['title']}** ({h['category']})" + (f" · {h['label']}" if h.get("label") else "")] + [f"- {b}" for b in h["body"]]
                 lines.append(_link("매뉴얼 열기", h["path"]))
             others = [x["title"] for x in hits[1:]]
             if others:
@@ -152,7 +160,12 @@ def _rule_answer(msg, n, is_where, intent, brand_id):
                               + _link("목록 열기", T.path_for(screen, brand_id)), "mode": "rule"}
 
     # 4) 화면 안내
-    screens = T.find_screen(msg, brand_id)
+    screens = T.find_screen(msg, brand_id, role=role)
+    if isinstance(screens, dict):  # 가장 잘 맞는 메뉴가 권한 밖
+        d = screens["denied"]
+        lines = [f"**{d['name']}**({d['location']}) 메뉴는 **{screens['role']} 계정에서는 볼 수 없어요.**",
+                 "필요하면 본부 마스터 계정 관리자에게 요청해 주세요."]
+        return {"answer": "\n".join(lines), "mode": "rule"}
     if screens:
         s = screens[0]
         lines = [f"**{s['name']}** 화면에서 할 수 있어요.", f"- 위치: {s['location']} > {s['name']}", f"- {s['desc']}"]
@@ -171,11 +184,11 @@ def _rule_answer(msg, n, is_where, intent, brand_id):
 # claude 모드 (Messages API + 도구 호출 루프)
 # =====================================================================
 TOOLS = [
-    {"name": "search_docs", "description": "프랜솔에 등록된 레시피·매뉴얼을 검색한다. 메뉴명 줄임말(아아, 뜨아 등)도 검색된다. 결과의 path는 해당 문서 화면 주소.",
+    {"name": "search_docs", "description": "프랜솔에 등록된 레시피·매뉴얼을 검색한다. 메뉴명 줄임말(아아, 뜨아 등)도 검색된다. 결과의 path는 해당 문서 화면 주소. private=true인 결과는 비공개 문서라 내용을 안내하면 안 된다.",
      "input_schema": {"type": "object", "properties": {
          "query": {"type": "string", "description": "검색어. 예: 아이스 아메리카노, 위생 관리"},
          "kind": {"type": "string", "enum": ["any", "recipe", "manual"]}}, "required": ["query", "kind"], "additionalProperties": False}},
-    {"name": "get_review_stats", "description": "기간(및 선택한 매장)의 네이버·카카오·구글 리뷰를 매장별로 집계한다. 평점 낮은 매장 순으로 평균 별점, 부정 리뷰 수, 주요 불만 유형, 대표 부정 리뷰를 돌려준다.",
+    {"name": "get_review_stats", "description": "기간(및 선택한 매장)의 네이버·카카오맵·구글 리뷰를 매장별로 집계한다. 평점 낮은 매장 순으로 평균 별점, 평균 AI 스코어, 부정 리뷰 수(감정=부정), 불만 리뷰 카테고리별 건수, 답글 미작성 부정 리뷰 수, 대표 부정 리뷰를 돌려준다.",
      "input_schema": {"type": "object", "properties": {
          "date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"},
          "shop": {"type": "string", "description": "매장명(선택). 예: 홍대입구점"}}, "required": ["date_from", "date_to"], "additionalProperties": False}},
@@ -187,7 +200,7 @@ TOOLS = [
 ]
 
 SYSTEM = """너는 프랜차이즈 본사용 SaaS '프랜솔(FranSOL)' PC웹 우측 하단의 AI 도우미다. 사용자는 프랜차이즈 본사 직원이다.
-오늘 날짜는 {today}이다. '어제', '지난주' 같은 표현은 이 날짜 기준으로 계산한다.
+오늘 날짜는 {today}이다. 지금 사용자는 '{role}' 계정이다. find_screen 결과에 denied가 있으면 그 메뉴는 이 계정에서 볼 수 없다고 안내하고 링크를 주지 않는다. '어제', '지난주' 같은 표현은 이 날짜 기준으로 계산한다.
 
 할 일
 - Lv1 조회: 레시피·매뉴얼 내용, 리뷰 분석, QSC 결과를 도구로 조회해 요약하고, 본사가 취할 지침(다음 행동)을 한두 줄 제시한다.
@@ -201,22 +214,22 @@ SYSTEM = """너는 프랜차이즈 본사용 SaaS '프랜솔(FranSOL)' PC웹 우
 - 지침은 관련 매뉴얼(search_docs)이나 화면(find_screen)과 연결되면 링크를 함께 준다."""
 
 
-def _run_tool(name, args, brand_id):
+def _run_tool(name, args, brand_id, role=T.DEFAULT_ROLE):
     if name == "search_docs":
-        return T.search_docs(args["query"], args.get("kind", "any"), brand_id)
+        return T.search_docs(args["query"], args.get("kind", "any"), brand_id, role=role)
     if name == "get_review_stats":
         return T.get_review_stats(args["date_from"], args["date_to"], args.get("shop"), brand_id)
     if name == "get_qsc_results":
         return T.get_qsc_results(args.get("shop"), brand_id)
     if name == "find_screen":
-        return T.find_screen(args["query"], brand_id)
+        return T.find_screen(args["query"], brand_id, role=role)
     return {"error": f"unknown tool {name}"}
 
 
 _client = None
 
 
-def _claude(message, history, brand_id):
+def _claude(message, history, brand_id, role=T.DEFAULT_ROLE):
     global _client
     import anthropic
     if _client is None:
@@ -227,7 +240,7 @@ def _claude(message, history, brand_id):
     for _ in range(6):
         resp = _client.beta.messages.create(
             model=MODEL, max_tokens=4000,
-            system=SYSTEM.format(today=T.TODAY.isoformat()),
+            system=SYSTEM.format(today=T.TODAY.isoformat(), role=T.ROLE_NAMES.get(role, role)),
             tools=TOOLS, messages=messages,
             output_config={"effort": "low"},          # 채팅 응답 속도 우선
             betas=["server-side-fallback-2026-07-01"], fallbacks="default",
@@ -243,7 +256,7 @@ def _claude(message, history, brand_id):
             if b.type == "tool_use":
                 used.append(b.name)
                 try:
-                    out = _run_tool(b.name, b.input, brand_id)
+                    out = _run_tool(b.name, b.input, brand_id, role)
                     results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False)})
                 except Exception as e:
                     results.append({"type": "tool_result", "tool_use_id": b.id, "content": str(e), "is_error": True})

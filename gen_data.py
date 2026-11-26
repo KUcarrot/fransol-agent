@@ -1,6 +1,7 @@
 """더미 데이터 생성기. 실데이터는 한 줄도 쓰지 않는다.
 
-python gen_data.py  → data/*.json 생성 (시드 고정이라 매번 같은 결과)
+python gen_data.py  → data/*.json + output/더미데이터.xlsx 생성 (시드 고정이라 매번 같은 결과)
+칸 구조는 본사직원 계정의 프랜솔 화면(레시피·매뉴얼·지점별 리뷰현황, 2026-11-26 확인)과 같게 맞춘다.
 데모용으로 '어제(2026-11-25) 리뷰가 나빴던 매장', 'QSC 청결 점수가 낮은 매장'을 일부러 심어 둔다.
 """
 import json
@@ -55,39 +56,53 @@ R = [
     ("티라미수", "디저트", "케이크", ["티라미슈"], ["완제품 1조각", "코코아 파우더"], ["접시 세팅 후 코코아 뿌리기"]),
     ("소금빵", "디저트", "베이커리", ["시오빵"], ["냉동 생지 1개"], ["오븐 190℃ 12분"]),
     ("에그타르트", "디저트", "베이커리", ["타르트"], ["냉동 타르트 1개"], ["오븐 200℃ 10분"]),
+    ("뱅쇼 (출시 예정)", "음료", "시즌", ["뱅쇼", "겨울 신메뉴"], ["뱅쇼 베이스 120ml", "오렌지 슬라이스"], ["베이스 데우기 70℃", "슬라이스 가니시"]),
 ]
+PRIVATE_RECIPES = {"뱅쇼 (출시 예정)"}  # 비공개: 챗봇 답변에서 빠져야 함
 recipes = []
 for i, (name, c1, c2, aliases, ings, steps) in enumerate(R):
-    recipes.append({"id": i + 1, "title": name, "category1": c1, "category2": c2, "aliases": aliases,
-                    "ingredients": ings, "steps": steps,
-                    "label": random.choice(["", "", "시즌", "베스트"]),
-                    "updated_at": str(TODAY - timedelta(days=random.randint(3, 200)))})
+    recipes.append({"id": i + 1, "category1": c1, "category2": c2, "title": name,
+                    "label": "신메뉴" if name in PRIVATE_RECIPES else random.choice(["", "", "시즌", "베스트"]),
+                    "has_image": True, "has_pdf": random.random() < 0.3, "has_video": random.random() < 0.2,
+                    "has_link": False, "is_public": name not in PRIVATE_RECIPES,
+                    "created_at": str(TODAY - timedelta(days=random.randint(3, 200))),
+                    # 아래는 챗봇용 (프랜솔 화면에는 없음: 본문은 이미지·PDF라 글자 추출이 필요)
+                    "aliases": aliases, "ingredients": ings, "steps": steps})
 
 # ---------------- 매뉴얼 ----------------
 M = [
-    ("매장 오픈 체크리스트", "운영", ["전등·간판 점등", "에스프레소 머신 예열 30분", "냉장·냉동고 온도 기록(냉장 0~5℃, 냉동 -18℃ 이하)", "소비기한 지난 원재료 폐기", "POS 시재 확인"]),
-    ("매장 마감 체크리스트", "운영", ["머신 백플러싱", "스팀 노즐 세척", "바닥 청소·쓰레기 배출", "냉장고 온도 기록", "POS 마감·시재 정산"]),
-    ("위생 관리 매뉴얼", "위생", ["근무 전 손 세척 30초", "위생모·앞치마 착용", "행주는 용도별 색 구분(빨강=테이블, 파랑=바)", "도마·칼 사용 후 열탕 소독", "주 1회 제빙기 내부 세척"]),
-    ("식자재 보관·소비기한 관리", "위생", ["선입선출(FIFO) 라벨 부착", "개봉일·소비기한 표기", "우유는 개봉 후 48시간 내 사용", "냉장 원재료 바닥 직적재 금지"]),
-    ("에스프레소 머신 청소", "장비", ["매일 마감 시 블라인드 필터 백플러싱", "주 1회 약품 세척", "그라인더 버 월 1회 청소"]),
-    ("고객 클레임 응대", "서비스", ["먼저 사과하고 경청", "음료 문제는 즉시 재제조", "환불은 점장 승인", "응대 내용 업무일지 기록"]),
-    ("리뷰 응대 가이드", "서비스", ["부정 리뷰는 24시간 내 답글", "변명 대신 사과+개선 조치 안내", "개인정보·영수증 정보 노출 금지", "반복 이슈는 본사 SV에 공유"]),
-    ("신규 직원 교육 가이드", "교육", ["1일차: 위생·안전 교육", "2일차: 음료 기본 레시피 10종", "3일차: POS·주문 응대", "프랜솔 앱 동영상 교육 이수 확인"]),
-    ("배달·포장 매뉴얼", "운영", ["음료는 실링 후 캐리어 고정", "뜨거운 음료 별도 포장", "주문서 부착·누락 품목 더블체크", "피크 시간 대기 안내 문구 사용"]),
-    ("화재·안전 매뉴얼", "안전", ["소화기 위치 숙지", "전기 콘센트 문어발 금지", "가스 밸브 마감 시 잠금", "화재 시 119 신고 후 고객 대피 우선"]),
+    ("매장 오픈 체크리스트", "운영", "오픈·마감", ["전등·간판 점등", "에스프레소 머신 예열 30분", "냉장·냉동고 온도 기록(냉장 0~5℃, 냉동 -18℃ 이하)", "소비기한 지난 원재료 폐기", "POS 시재 확인"]),
+    ("매장 마감 체크리스트", "운영", "오픈·마감", ["가게 문 닫기 전 할 일", "머신 백플러싱", "스팀 노즐 세척", "바닥 청소·쓰레기 배출", "냉장고 온도 기록", "POS 마감·시재 정산"]),
+    ("위생 관리 매뉴얼", "위생", "개인위생", ["근무 전 손 세척 30초", "위생모·앞치마 착용", "행주는 용도별 색 구분(빨강=테이블, 파랑=바)", "도마·칼 사용 후 열탕 소독", "주 1회 제빙기 내부 세척"]),
+    ("식자재 보관·소비기한 관리", "위생", "식자재", ["선입선출(FIFO) 라벨 부착", "개봉일·소비기한 표기", "우유는 개봉 후 48시간 내 사용", "냉장 원재료 바닥 직적재 금지"]),
+    ("에스프레소 머신 청소", "장비", "머신", ["매일 마감 시 블라인드 필터 백플러싱", "주 1회 약품 세척", "그라인더 버 월 1회 청소"]),
+    ("고객 클레임 응대", "서비스", "응대", ["먼저 사과하고 경청", "음료 문제는 즉시 재제조", "환불은 점장 승인", "응대 내용 업무일지 기록"]),
+    ("리뷰 응대 가이드", "서비스", "리뷰", ["부정 리뷰는 24시간 내 답글", "변명 대신 사과+개선 조치 안내", "개인정보·영수증 정보 노출 금지", "반복 이슈는 본사 SV에 공유"]),
+    ("신규 직원 교육 가이드", "교육", "신입", ["1일차: 위생·안전 교육", "2일차: 음료 기본 레시피 10종", "3일차: POS·주문 응대", "프랜솔 앱 동영상 교육 이수 확인"]),
+    ("배달·포장 매뉴얼", "운영", "배달·포장", ["음료는 실링 후 캐리어 고정", "뜨거운 음료 별도 포장", "주문서 부착·누락 품목 더블체크", "피크 시간 대기 안내 문구 사용"]),
+    ("화재·안전 매뉴얼", "안전", "안전", ["소화기 위치 숙지", "전기 콘센트 문어발 금지", "가스 밸브 마감 시 잠금", "화재 시 119 신고 후 고객 대피 우선"]),
+    ("2027 가맹점 원가 정책 (내부)", "운영", "정책", ["원두 공급가 인상안 검토 중", "가맹점 공지 전 외부 공유 금지"]),
 ]
-manuals = [{"id": i + 1, "title": t, "category": c, "body": b,
-            "updated_at": str(TODAY - timedelta(days=random.randint(5, 120)))} for i, (t, c, b) in enumerate(M)]
+PRIVATE_MANUALS = {"2027 가맹점 원가 정책 (내부)"}  # 비공개
+manuals = [{"id": i + 1, "category1": c1, "category2": c2, "title": t,
+            "label": "필수" if c1 in ("위생", "안전") else random.choice(["", "", "신규"]),
+            "has_image": random.random() < 0.5, "has_pdf": True, "has_video": random.random() < 0.3,
+            "has_link": random.random() < 0.1, "is_public": t not in PRIVATE_MANUALS,
+            "created_at": str(TODAY - timedelta(days=random.randint(5, 120))),
+            "body": b}  # body는 챗봇용 (PDF에서 뽑은 글자라고 가정)
+           for i, (t, c1, c2, b) in enumerate(M)]
 
-# ---------------- 리뷰 (최근 30일) ----------------
-POS = {"맛": ["커피가 진하고 맛있어요", "라떼가 고소해요", "디저트까지 맛있네요"],
-       "친절": ["직원분들이 정말 친절해요", "응대가 친절했어요"],
-       "분위기": ["매장이 깔끔하고 분위기 좋아요", "자리가 넓어서 좋아요"]}
-NEG = {"대기": ["주문하고 20분 넘게 기다렸어요", "사람 많은데 직원이 너무 적어요", "음료가 너무 늦게 나와요"],
-       "위생": ["테이블이 끈적거렸어요", "컵에 이물질이 있었어요", "화장실이 너무 더러웠어요"],
-       "맛": ["아메리카노가 너무 싱거워요", "라떼가 미지근했어요"],
-       "친절": ["직원이 불친절했어요", "주문 실수했는데 사과도 없네요"],
-       "포장": ["배달 왔는데 음료가 다 샜어요", "포장이 엉망이었어요"]}
+# ---------------- 리뷰 (최근 30일, '지점별 리뷰현황' 칸 구조) ----------------
+POS = {"맛": (["커피가 진하고 맛있어요", "라떼가 고소해요", "디저트까지 맛있네요"], ["맛있어요", "커피가 진해요"]),
+       "서비스": (["직원분들이 정말 친절해요", "응대가 친절했어요"], ["친절해요"]),
+       "분위기": (["매장이 깔끔하고 분위기 좋아요", "자리가 넓어서 좋아요"], ["매장이 청결해요", "인테리어가 멋져요"])}
+NEG = {"대기": (["주문하고 20분 넘게 기다렸어요", "사람 많은데 직원이 너무 적어요", "음료가 너무 늦게 나와요"], ["대기가 길어요"]),
+       "위생": (["테이블이 끈적거렸어요", "컵에 이물질이 있었어요", "화장실이 너무 더러웠어요"], ["청결하지 않아요"]),
+       "맛": (["아메리카노가 너무 싱거워요", "라떼가 미지근했어요"], ["맛이 아쉬워요"]),
+       "서비스": (["직원이 불친절했어요", "주문 실수했는데 사과도 없네요"], ["불친절해요"]),
+       "포장": (["배달 왔는데 음료가 다 샜어요", "포장이 엉망이었어요"], ["포장이 아쉬워요"])}
+WORDS = {"대기": ["대기", "직원 부족"], "위생": ["청결", "화장실", "이물질"], "맛": ["맛", "온도"],
+         "서비스": ["직원", "응대"], "포장": ["포장", "배달"], "분위기": ["분위기", "좌석"]}
 reviews, rid = [], 0
 for d in range(30, 0, -1):
     day = TODAY - timedelta(days=d)
@@ -99,15 +114,38 @@ for d in range(30, 0, -1):
         for _ in range(n):
             rid += 1
             if bad_topic and random.random() < 0.85:
-                rating, topic, text = random.choice([1, 1, 2]), bad_topic, random.choice(NEG[bad_topic])
+                rating, cat = random.choice([1, 1, 2]), bad_topic
+                texts, sel = NEG[cat]
             elif random.random() < 0.18:
-                topic = random.choice(list(NEG))
-                rating, text = random.choice([1, 2, 3]), random.choice(NEG[topic])
+                cat = random.choice(list(NEG)); texts, sel = NEG[cat]
+                rating = random.choice([1, 2, 3])
             else:
-                topic = random.choice(list(POS))
-                rating, text = random.choice([4, 5, 5]), random.choice(POS[topic])
-            reviews.append({"id": rid, "shop": s, "date": str(day), "platform": random.choice(["네이버", "카카오", "구글"]),
-                            "rating": rating, "topic": topic, "text": text})
+                cat = random.choice(list(POS)); texts, sel = POS[cat]
+                rating = random.choice([4, 5, 5])
+            sentiment = "부정" if rating <= 2 else ("중립" if rating == 3 else "긍정")
+            ai = {"부정": random.randint(5, 35), "중립": random.randint(40, 60), "긍정": random.randint(70, 98)}[sentiment]
+            replied = random.random() < (0.4 if sentiment == "부정" else 0.6)
+            platform = random.choice(["네이버", "네이버", "카카오맵", "구글"])
+            reviews.append({
+                "id": rid,
+                "visited_at": f"{day} {random.randint(8, 21):02d}:{random.choice(['00', '10', '20', '30', '40', '50'])}",
+                "shop": s, "platform": platform, "sentiment": sentiment, "ai_score": ai, "rating": rating,
+                "category": cat,
+                "selected_keywords": random.sample(sel, 1) if platform == "네이버" else [],
+                "review_keywords": random.sample(WORDS[cat], min(2, len(WORDS[cat]))),
+                "text": random.choice(texts),
+                "has_reply": replied,
+                "reply_text": ("불편을 드려 죄송합니다. 바로 개선하겠습니다." if sentiment == "부정" else "방문해 주셔서 감사합니다!") if replied else "",
+                "order_type": random.choice(["매장", "매장", "포장", "배달"]),
+                "visit_count": random.choice([1, 1, 2, 3]),
+                "purpose": random.choice(["휴식", "식사", "업무·공부", "데이트", ""]),
+                "companion": random.choice(["혼자", "친구", "연인", "가족", ""]),
+                "wait": ("10~30분" if cat == "대기" and sentiment == "부정" else random.choice(["바로 입장", "10분 이내", ""])),
+                "auth_method": random.choice(["영수증", "결제내역", ""]) if platform == "네이버" else "",
+                "reactions": random.randint(0, 5),
+                "language": "한국어",
+                "date": str(day),  # 기간 필터용 (visited_at의 날짜)
+            })
 
 # ---------------- QSC 점검 (10월·11월) ----------------
 ITEMS = {"Q": ["레시피 준수(계량)", "음료 온도", "원재료 소비기한 표기"],
@@ -136,3 +174,46 @@ for month_day in (date(2026, 10, 15), date(2026, 11, 14)):
 for name, obj in {"shops": shops, "recipes": recipes, "manuals": manuals, "reviews": reviews, "qsc": qsc}.items():
     (DATA / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{name}: {len(obj)}")
+
+# ---------------- 엑셀 (팀원 확인용, 프랜솔 화면 칸 이름 그대로) ----------------
+def _yn(v):
+    return "Y" if v else "N"
+
+
+FILE_COLS = [("이미지 등록 여부", lambda r: _yn(r["has_image"])), ("PDF 등록 여부", lambda r: _yn(r["has_pdf"])),
+             ("동영상 등록 여부", lambda r: _yn(r["has_video"])), ("외부링크 등록 여부", lambda r: _yn(r["has_link"])),
+             ("공개 여부", lambda r: "공개" if r["is_public"] else "비공개"), ("등록일자", lambda r: r["created_at"])]
+SHEETS = {
+    "레시피": (recipes, [("번호", "id"), ("대분류", "category1"), ("중분류", "category2"), ("제목", "title"), ("라벨", "label"),
+                      *FILE_COLS, ("별칭(챗봇용)", lambda r: ", ".join(r["aliases"])),
+                      ("본문(챗봇용)", lambda r: "재료: " + ", ".join(r["ingredients"]) + " / " + " → ".join(r["steps"]))]),
+    "매뉴얼": (manuals, [("번호", "id"), ("대분류", "category1"), ("중분류", "category2"), ("제목", "title"), ("라벨", "label"),
+                      *FILE_COLS, ("본문(챗봇용)", lambda r: " / ".join(r["body"]))]),
+    "리뷰": (reviews, [("방문 일시", "visited_at"), ("매장", "shop"), ("플랫폼", "platform"), ("감정", "sentiment"),
+                     ("AI 스코어", "ai_score"), ("별점", "rating"), ("리뷰 카테고리", "category"),
+                     ("선택 키워드", lambda r: ", ".join(r["selected_keywords"])), ("리뷰 키워드", lambda r: ", ".join(r["review_keywords"])),
+                     ("리뷰 원문", "text"), ("답글", lambda r: _yn(r["has_reply"])), ("답글 원문", "reply_text"),
+                     ("주문 방식", "order_type"), ("방문 횟수", "visit_count"), ("방문 목적", "purpose"), ("동반", "companion"),
+                     ("대기", "wait"), ("인증방법", "auth_method"), ("반응수", "reactions"), ("원문 언어", "language")]),
+    "QSC": ([dict(q, **i) for q in qsc for i in q["items"]],
+            [("매장", "shop"), ("점검일", "date"), ("심사원", "inspector"), ("영역", "category"), ("점검항목", "item"),
+             ("점수", "score"), ("배점", "max"), ("관찰사항", "note"), ("총점", "total"),
+             ("개선 여부", lambda r: "완료" if r["improved"] else "미완료")]),
+}
+try:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook(); wb.remove(wb.active)
+    for title, (rows, cols) in SHEETS.items():
+        ws = wb.create_sheet(title)
+        ws.append([c for c, _ in cols])
+        for c in ws[1]:
+            c.font = Font(bold=True); c.fill = PatternFill("solid", fgColor="DDE7FF")
+        for r in rows:
+            ws.append([(f(r) if callable(f) else r[f]) for _, f in cols])
+        ws.freeze_panes = "A2"
+    out = Path(__file__).parent / "output"; out.mkdir(exist_ok=True)
+    wb.save(out / "더미데이터.xlsx")
+    print("엑셀: output/더미데이터.xlsx")
+except ImportError:
+    print("엑셀 생략 (pip install openpyxl)")

@@ -1,124 +1,212 @@
 [
  {
   "id": 1,
+  "category1": "운영",
+  "category2": "오픈·마감",
   "title": "매장 오픈 체크리스트",
-  "category": "운영",
+  "label": "신규",
+  "has_image": true,
+  "has_pdf": true,
+  "has_video": true,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-24",
   "body": [
    "전등·간판 점등",
    "에스프레소 머신 예열 30분",
    "냉장·냉동고 온도 기록(냉장 0~5℃, 냉동 -18℃ 이하)",
    "소비기한 지난 원재료 폐기",
    "POS 시재 확인"
-  ],
-  "updated_at": "2026-10-07"
+  ]
  },
  {
   "id": 2,
+  "category1": "운영",
+  "category2": "오픈·마감",
   "title": "매장 마감 체크리스트",
-  "category": "운영",
+  "label": "신규",
+  "has_image": true,
+  "has_pdf": true,
+  "has_video": true,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-11-10",
   "body": [
+   "가게 문 닫기 전 할 일",
    "머신 백플러싱",
    "스팀 노즐 세척",
    "바닥 청소·쓰레기 배출",
    "냉장고 온도 기록",
    "POS 마감·시재 정산"
-  ],
-  "updated_at": "2026-10-14"
+  ]
  },
  {
   "id": 3,
+  "category1": "위생",
+  "category2": "개인위생",
   "title": "위생 관리 매뉴얼",
-  "category": "위생",
+  "label": "필수",
+  "has_image": false,
+  "has_pdf": true,
+  "has_video": false,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-15",
   "body": [
    "근무 전 손 세척 30초",
    "위생모·앞치마 착용",
    "행주는 용도별 색 구분(빨강=테이블, 파랑=바)",
    "도마·칼 사용 후 열탕 소독",
    "주 1회 제빙기 내부 세척"
-  ],
-  "updated_at": "2026-11-07"
+  ]
  },
  {
   "id": 4,
+  "category1": "위생",
+  "category2": "식자재",
   "title": "식자재 보관·소비기한 관리",
-  "category": "위생",
+  "label": "필수",
+  "has_image": false,
+  "has_pdf": true,
+  "has_video": false,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-08-07",
   "body": [
    "선입선출(FIFO) 라벨 부착",
    "개봉일·소비기한 표기",
    "우유는 개봉 후 48시간 내 사용",
    "냉장 원재료 바닥 직적재 금지"
-  ],
-  "updated_at": "2026-08-25"
+  ]
  },
  {
   "id": 5,
+  "category1": "장비",
+  "category2": "머신",
   "title": "에스프레소 머신 청소",
-  "category": "장비",
+  "label": "",
+  "has_image": true,
+  "has_pdf": true,
+  "has_video": false,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-23",
   "body": [
    "매일 마감 시 블라인드 필터 백플러싱",
    "주 1회 약품 세척",
    "그라인더 버 월 1회 청소"
-  ],
-  "updated_at": "2026-10-21"
+  ]
  },
  {
   "id": 6,
+  "category1": "서비스",
+  "category2": "응대",
   "title": "고객 클레임 응대",
-  "category": "서비스",
+  "label": "",
+  "has_image": false,
+  "has_pdf": true,
+  "has_video": true,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-20",
   "body": [
    "먼저 사과하고 경청",
    "음료 문제는 즉시 재제조",
    "환불은 점장 승인",
    "응대 내용 업무일지 기록"
-  ],
-  "updated_at": "2026-10-14"
+  ]
  },
  {
   "id": 7,
+  "category1": "서비스",
+  "category2": "리뷰",
   "title": "리뷰 응대 가이드",
-  "category": "서비스",
+  "label": "",
+  "has_image": false,
+  "has_pdf": true,
+  "has_video": true,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-29",
   "body": [
    "부정 리뷰는 24시간 내 답글",
    "변명 대신 사과+개선 조치 안내",
    "개인정보·영수증 정보 노출 금지",
    "반복 이슈는 본사 SV에 공유"
-  ],
-  "updated_at": "2026-11-16"
+  ]
  },
  {
   "id": 8,
+  "category1": "교육",
+  "category2": "신입",
   "title": "신규 직원 교육 가이드",
-  "category": "교육",
+  "label": "",
+  "has_image": true,
+  "has_pdf": true,
+  "has_video": false,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-17",
   "body": [
    "1일차: 위생·안전 교육",
    "2일차: 음료 기본 레시피 10종",
    "3일차: POS·주문 응대",
    "프랜솔 앱 동영상 교육 이수 확인"
-  ],
-  "updated_at": "2026-10-25"
+  ]
  },
  {
   "id": 9,
+  "category1": "운영",
+  "category2": "배달·포장",
   "title": "배달·포장 매뉴얼",
-  "category": "운영",
+  "label": "",
+  "has_image": false,
+  "has_pdf": true,
+  "has_video": false,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-09-27",
   "body": [
    "음료는 실링 후 캐리어 고정",
    "뜨거운 음료 별도 포장",
    "주문서 부착·누락 품목 더블체크",
    "피크 시간 대기 안내 문구 사용"
-  ],
-  "updated_at": "2026-08-10"
+  ]
  },
  {
   "id": 10,
+  "category1": "안전",
+  "category2": "안전",
   "title": "화재·안전 매뉴얼",
-  "category": "안전",
+  "label": "필수",
+  "has_image": true,
+  "has_pdf": true,
+  "has_video": true,
+  "has_link": false,
+  "is_public": true,
+  "created_at": "2026-10-26",
   "body": [
    "소화기 위치 숙지",
    "전기 콘센트 문어발 금지",
    "가스 밸브 마감 시 잠금",
    "화재 시 119 신고 후 고객 대피 우선"
-  ],
-  "updated_at": "2026-11-21"
+  ]
+ },
+ {
+  "id": 11,
+  "category1": "운영",
+  "category2": "정책",
+  "title": "2027 가맹점 원가 정책 (내부)",
+  "label": "",
+  "has_image": false,
+  "has_pdf": true,
+  "has_video": true,
+  "has_link": false,
+  "is_public": false,
+  "created_at": "2026-08-19",
+  "body": [
+   "원두 공급가 인상안 검토 중",
+   "가맹점 공지 전 외부 공유 금지"
+  ]
  }
 ]

@@ -1,11 +1,14 @@
 // 프랜솔 모양 모의 화면 (해시 라우팅). 실제 프랜솔 주소 구조(/brand/{id}/recipe 등)를 그대로 따른다.
 const BRAND = 298;
+const ROLE = "staff";   // 본사직원 계정 기준 (master로 바꾸면 마스터 메뉴 전체)
+const yn = v => v ? "Y" : "N";
 const D = {};
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const $ = s => document.querySelector(s);
 
 async function load() {
   for (const k of ["menu", "recipes", "manuals", "reviews", "qsc"]) D[k] = await (await fetch(`/api/data/${k}`)).json();
+  D.menu = D.menu.filter(m => (m.roles || ["master"]).includes(ROLE));   // 권한 있는 메뉴만
   renderSide();
   window.addEventListener("hashchange", route);
   if (!location.hash) location.hash = `#/brand/${BRAND}/mainDashboard/dashboard`;
@@ -69,19 +72,22 @@ const PAGES = {
       <input id="kw" placeholder="검색어 입력" value="${esc(q.keyword || "")}">
       <button onclick="location.hash='#/brand/${BRAND}/recipe?keyword='+encodeURIComponent(document.getElementById('kw').value)">검색</button>
       <button onclick="location.hash='#/brand/${BRAND}/recipe'">초기화</button></div>
-      <table><tr><th>번호</th><th>대분류</th><th>중분류</th><th>제목</th><th>라벨</th><th>수정일</th></tr>`;
+      <table><tr><th>번호</th><th>대분류</th><th>중분류</th><th>제목</th><th>라벨</th><th>이미지</th><th>PDF</th><th>동영상</th><th>외부링크</th><th>공개 여부</th><th>등록일자</th></tr>`;
     for (const r of rows) html += `<tr class="click ${String(r.id) === q.id ? "sel" : ""}" onclick="location.hash='#/brand/${BRAND}/recipe?id=${r.id}'">
       <td>${r.id}</td><td>${r.category1}</td><td>${r.category2}</td><td><b>${esc(r.title)}</b></td>
-      <td>${r.label ? `<span class="badge amber">${r.label}</span>` : ""}</td><td>${r.updated_at}</td></tr>`;
+      <td>${r.label ? `<span class="badge amber">${r.label}</span>` : ""}</td><td>${yn(r.has_image)}</td><td>${yn(r.has_pdf)}</td><td>${yn(r.has_video)}</td><td>${yn(r.has_link)}</td>
+      <td>${r.is_public ? "공개" : '<span class="badge red">비공개</span>'}</td><td>${r.created_at}</td></tr>`;
     html += `</table>` + (rows.length ? "" : `<div class="empty">검색 결과가 없어요.</div>`);
     const r = D.recipes.find(x => String(x.id) === q.id);
     if (r) html += `<div class="detail"><h3>${esc(r.title)}</h3><p><b>재료</b> ${r.ingredients.map(esc).join(", ")}</p><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>`;
     return html;
   },
   manual(m, q) {
-    let html = head(m, deepHint(q)) + `<table><tr><th>번호</th><th>분류</th><th>제목</th><th>수정일</th></tr>`;
+    let html = head(m, deepHint(q)) + `<table><tr><th>번호</th><th>대분류</th><th>중분류</th><th>제목</th><th>라벨</th><th>이미지</th><th>PDF</th><th>동영상</th><th>외부링크</th><th>공개 여부</th><th>등록일자</th></tr>`;
     for (const r of D.manuals) html += `<tr class="click ${String(r.id) === q.id ? "sel" : ""}" onclick="location.hash='#/brand/${BRAND}/manual?id=${r.id}'">
-      <td>${r.id}</td><td>${r.category}</td><td><b>${esc(r.title)}</b></td><td>${r.updated_at}</td></tr>`;
+      <td>${r.id}</td><td>${r.category1}</td><td>${r.category2}</td><td><b>${esc(r.title)}</b></td>
+      <td>${r.label ? `<span class="badge amber">${r.label}</span>` : ""}</td><td>${yn(r.has_image)}</td><td>${yn(r.has_pdf)}</td><td>${yn(r.has_video)}</td><td>${yn(r.has_link)}</td>
+      <td>${r.is_public ? "공개" : '<span class="badge red">비공개</span>'}</td><td>${r.created_at}</td></tr>`;
     html += `</table>`;
     const r = D.manuals.find(x => String(x.id) === q.id);
     if (r) html += `<div class="detail"><h3>${esc(r.title)}</h3><ul>${r.body.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>`;
@@ -93,17 +99,20 @@ const PAGES = {
     const rows = D.reviews.filter(r => r.date >= start && r.date <= end);
     const by = {};
     for (const r of rows) (by[r.shop] ||= []).push(r);
-    const rank = Object.entries(by).map(([s, rs]) => ({ s, n: rs.length, avg: rs.reduce((a, r) => a + r.rating, 0) / rs.length, neg: rs.filter(r => r.rating <= 2).length }))
+    const rank = Object.entries(by).map(([s, rs]) => ({ s, n: rs.length, avg: rs.reduce((a, r) => a + r.rating, 0) / rs.length, neg: rs.filter(r => r.sentiment === "부정").length, ai: rs.reduce((a, r) => a + r.ai_score, 0) / rs.length }))
       .sort((a, b) => a.avg - b.avg);
     let html = head(m, deepHint(q)) + `<div class="filters"><input type="date" value="${start}" id="d1"><input type="date" value="${end}" id="d2">
       <button onclick="location.hash='#/brand/${BRAND}/review-analysis?start='+d1.value+'&end='+d2.value">조회</button></div>
-      <table><tr><th>순위</th><th>매장</th><th>리뷰</th><th>평균 별점</th><th>부정 리뷰</th></tr>`;
+      <table><tr><th>순위</th><th>매장</th><th>리뷰</th><th>평균 별점</th><th>AI 스코어</th><th>부정 리뷰</th></tr>`;
     rank.forEach((r, i) => html += `<tr class="click ${r.s === q.shop ? "sel" : ""}" onclick="location.hash='#/brand/${BRAND}/review-analysis?start=${start}&end=${end}&shop=${encodeURIComponent(r.s)}'">
-      <td>${i + 1}</td><td><b>${r.s}</b></td><td>${r.n}</td><td>★ ${r.avg.toFixed(2)}</td>
+      <td>${i + 1}</td><td><b>${r.s}</b></td><td>${r.n}</td><td>★ ${r.avg.toFixed(2)}</td><td>${Math.round(r.ai)}</td>
       <td>${r.neg ? `<span class="badge ${r.neg / r.n > .5 ? "red" : "amber"}">${r.neg}건</span>` : "-"}</td></tr>`);
     html += `</table>`;
     if (q.shop && by[q.shop]) html += `<div class="detail"><h3>${esc(q.shop)} 리뷰 (${start}${end !== start ? " ~ " + end : ""})</h3><table>
-      ${by[q.shop].sort((a, b) => a.rating - b.rating).map(r => `<tr><td>${"★".repeat(r.rating)}</td><td>${r.platform}</td><td>${esc(r.text)}</td><td>${r.date}</td></tr>`).join("")}</table></div>`;
+      <tr><th>방문 일시</th><th>플랫폼</th><th>감정</th><th>AI 스코어</th><th>별점</th><th>리뷰 카테고리</th><th>리뷰 키워드</th><th>리뷰 원문</th><th>답글</th><th>주문 방식</th><th>대기</th></tr>
+      ${by[q.shop].sort((a, b) => a.ai_score - b.ai_score).map(r => `<tr><td>${r.visited_at}</td><td>${r.platform}</td>
+      <td>${r.sentiment === "부정" ? '<span class="badge red">부정</span>' : r.sentiment}</td><td>${r.ai_score}</td><td>${"★".repeat(r.rating)}</td>
+      <td>${r.category}</td><td>${esc(r.review_keywords.join(", "))}</td><td>${esc(r.text)}</td><td>${yn(r.has_reply)}</td><td>${r.order_type}</td><td>${esc(r.wait)}</td></tr>`).join("")}</table></div>`;
     return html;
   },
   qsc_dashboard(m, q) {
@@ -127,7 +136,7 @@ const PAGES = {
   },
   dashboard(m) {
     const yest = D.reviews.map(r => r.date).sort().pop();
-    const neg = D.reviews.filter(r => r.date === yest && r.rating <= 2).length;
+    const neg = D.reviews.filter(r => r.date === yest && r.sentiment === "부정").length;
     return head(m) + `<div class="hint">오른쪽 아래 파란 버튼을 눌러 AI 도우미에게 물어보세요.</div>
       <table><tr><th>지표</th><th>값</th></tr><tr><td>매장 수</td><td>12</td></tr><tr><td>어제 부정 리뷰</td><td>${neg}건</td></tr>
       <tr><td>등록 레시피</td><td>${D.recipes.length}개</td></tr><tr><td>등록 매뉴얼</td><td>${D.manuals.length}개</td></tr></table>`;
