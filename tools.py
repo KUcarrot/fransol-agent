@@ -1,0 +1,235 @@
+"""에이전트가 쓰는 도구(데이터 조회 함수).
+
+실제 프랜솔에 붙일 때는 이 파일의 함수 내부만 프랜솔 API/DB 호출로 바꾸면 된다.
+에이전트(agent.py)와 화면(web/)은 그대로 둔다.
+"""
+import json
+import re
+from urllib.parse import quote
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from pathlib import Path
+
+import embed as E
+
+DATA = Path(__file__).parent / "data"
+TODAY = date(2026, 11, 26)  # 더미 데이터 기준일 (gen_data.py와 동일)
+
+
+def _load(name):
+    return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
+
+
+MENU = _load("menu_map")["menus"]
+RECIPES, MANUALS = _load("recipes"), _load("manuals")
+REVIEWS, QSC, SHOPS = _load("reviews"), _load("qsc"), _load("shops")
+SHOP_NAMES = [s["name"] for s in SHOPS]
+
+STOP = ["레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는", "만들어", "법", "방법",
+        "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "요", "?", "!"]
+
+
+def _norm(s):
+    return re.sub(r"\s+", "", s.lower())
+
+
+def _bigrams(s):
+    s = _norm(s)
+    return {s[i:i + 2] for i in range(len(s) - 1)} or {s}
+
+
+def _score(query, candidates):
+    """간단한 한국어 검색: 별칭 정확 일치 > 제목 포함 > 글자 2개 단위 겹침."""
+    q = query
+    for w in STOP:
+        q = q.replace(w, " ")
+    qn, qb = _norm(q), _bigrams(q)
+    if not qn:
+        return 0
+    best = 0
+    for c in candidates:
+        cn = _norm(c)
+        if not cn:
+            continue
+        if cn == qn:
+            s = 10
+        elif cn in qn or (len(qn) >= 2 and qn in cn):
+            s = 6 + len(cn) / 20
+        else:
+            cb = _bigrams(c)
+            s = 5 * len(qb & cb) / max(len(cb), 1)
+        best = max(best, s)
+    return best
+
+
+def path_for(menu_id, brand_id, **params):
+    m = next(x for x in MENU if x["id"] == menu_id)
+    p = m["path"].replace("{brandId}", str(brand_id))
+    q = "&".join(f"{k}={quote(str(v))}" for k, v in params.items() if v not in (None, ""))
+    return p + ("?" + q if q else "")
+
+
+def resolve_date_range(text):
+    """'어제', '지난주', '이번 달' 같은 말을 날짜 범위로."""
+    t = _norm(text or "")
+    if "그제" in t or "그저께" in t:
+        d = TODAY - timedelta(days=2); return d, d, "그제"
+    if "어제" in t:
+        d = TODAY - timedelta(days=1); return d, d, "어제"
+    if "오늘" in t:
+        return TODAY, TODAY, "오늘"
+    if "지난주" in t or "저번주" in t:
+        start = TODAY - timedelta(days=TODAY.weekday() + 7); return start, start + timedelta(days=6), "지난주"
+    if "이번주" in t:
+        return TODAY - timedelta(days=TODAY.weekday()), TODAY, "이번 주"
+    if "지난달" in t or "저번달" in t:
+        end = TODAY.replace(day=1) - timedelta(days=1)
+        return end.replace(day=1), end, f"지난달({end.month}월)"
+    if "이번달" in t:
+        return TODAY.replace(day=1), TODAY, f"이번 달({TODAY.month}월)"
+    if "한달" in t or "30일" in t:
+        return TODAY - timedelta(days=30), TODAY, "최근 30일"
+    return TODAY - timedelta(days=7), TODAY, "최근 7일"
+
+
+def find_shop(text):
+    t = _norm(text or "")
+    for name in SHOP_NAMES:
+        if _norm(name) in t or _norm(name[:-1]) in t:
+            return name
+    return None
+
+
+# ---------------- 임베딩 점수 (뜻이 비슷한지) ----------------
+# 임베딩 점수: 후보들 중 '상대적으로' 얼마나 가까운지를 0~6점으로 바꾼다.
+# (모델마다 유사도 값의 범위가 달라서 절대값 대신 1등과 중간값 사이 위치를 쓴다.)
+# 최종 점수 = 키워드 점수 + 임베딩 점수. 이름이 정확히 맞으면 키워드(10점)가 이기고,
+# 단어가 달라도 뜻이 가장 가까운 후보는 임베딩 점수로 살아난다.
+def _emb_scores(name, build, query):
+    if not E.available():
+        return {}
+    raw = E.index(name, build).scores(E.encode_query(query))
+    vals = sorted(raw.values())
+    top, mid = vals[-1], vals[len(vals) // 2]
+    if top - mid < 1e-6:
+        return {}
+    return {k: max(0.0, (v - mid) / (top - mid)) ** 2 * 6 for k, v in raw.items()}
+
+
+def _kw(score, emb):
+    """임베딩을 쓸 때 키워드 점수 조정: 약한 겹침(3점 미만)은 잡음이라 버리고, 강한 일치는 절반 무게로 더한다."""
+    if not emb:
+        return score
+    return score * 0.5 if score >= 3 else 0.0
+
+
+def _recipe_texts():
+    keys, texts = [], []
+    for r in RECIPES:
+        for t in [r["title"], *r["aliases"], f'{r["title"]} 재료: {", ".join(r["ingredients"])}',
+                  f'{r["category1"]} {r["category2"]} {r["title"]}']:
+            keys.append(r["id"]); texts.append(t)
+    return keys, texts
+
+
+def _manual_texts():
+    keys, texts = [], []
+    for m in MANUALS:
+        for t in [m["title"], f'{m["category"]} {m["title"]}', *m["body"]]:
+            keys.append(m["id"]); texts.append(t)
+    return keys, texts
+
+
+def _menu_texts():
+    keys, texts = [], []
+    for m in MENU:
+        for t in [m["name"], m["desc"], *m["keywords"]]:
+            keys.append(m["id"]); texts.append(t)
+    return keys, texts
+
+
+# ---------------- 도구 1: 매뉴얼·레시피 검색 ----------------
+def search_docs(query, kind="any", brand_id=298, limit=3):
+    hits = []
+    if kind in ("any", "recipe"):
+        emb = _emb_scores("recipe", _recipe_texts, query)
+        for r in RECIPES:
+            s = _kw(_score(query, [r["title"], *r["aliases"]]), emb) + emb.get(r["id"], 0)
+            if s >= 1.5:
+                hits.append((s, {"kind": "recipe", "id": r["id"], "title": r["title"],
+                                 "category": f'{r["category1"]} > {r["category2"]}',
+                                 "ingredients": r["ingredients"], "steps": r["steps"],
+                                 "path": path_for("recipe", brand_id, keyword=r["title"], id=r["id"])}))
+    if kind in ("any", "manual"):
+        emb = _emb_scores("manual", _manual_texts, query)
+        for m in MANUALS:
+            s = _kw(_score(query, [m["title"], m["category"]] + m["body"]), emb) + emb.get(m["id"], 0)
+            if s >= 1.5:
+                hits.append((s, {"kind": "manual", "id": m["id"], "title": m["title"], "category": m["category"],
+                                 "body": m["body"], "path": path_for("manual", brand_id, id=m["id"])}))
+    hits.sort(key=lambda x: -x[0])
+    return [h for _, h in hits[:limit]]
+
+
+# ---------------- 도구 2: 리뷰 집계 ----------------
+def get_review_stats(date_from, date_to, shop=None, brand_id=298):
+    rows = [r for r in REVIEWS if date_from <= r["date"] <= date_to and (not shop or r["shop"] == shop)]
+    by_shop = defaultdict(list)
+    for r in rows:
+        by_shop[r["shop"]].append(r)
+    ranking = []
+    for s, rs in by_shop.items():
+        neg = [r for r in rs if r["rating"] <= 2]
+        ranking.append({"shop": s, "reviews": len(rs), "avg_rating": round(sum(r["rating"] for r in rs) / len(rs), 2),
+                        "negative": len(neg), "top_issues": [t for t, _ in Counter(r["topic"] for r in neg).most_common(2)],
+                        "sample_negative": [r["text"] for r in neg[:3]],
+                        "path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, shop=s)})
+    ranking.sort(key=lambda x: (x["avg_rating"], -x["negative"]))
+    return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
+            "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to)}
+
+
+# ---------------- 도구 3: QSC 결과 ----------------
+CAT_NAME = {"Q": "품질(Q)", "S": "서비스(S)", "C": "청결(C)"}
+
+
+def get_qsc_results(shop=None, brand_id=298):
+    latest = {}
+    for q in sorted(QSC, key=lambda x: x["date"]):
+        latest[q["shop"]] = q
+    rows = [latest[shop]] if shop and shop in latest else list(latest.values())
+    out = []
+    for q in sorted(rows, key=lambda x: x["total"]):
+        prev = [p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]]
+        weak = [i for i in q["items"] if i["score"] <= 3]
+        out.append({"shop": q["shop"], "date": q["date"], "inspector": q["inspector"], "total": q["total"],
+                    "previous_total": prev[-1]["total"] if prev else None,
+                    "by_category": {CAT_NAME[k]: v for k, v in q["by_category"].items()},
+                    "weak_items": [f'{CAT_NAME[i["category"]]} {i["item"]} {i["score"]}/5 ({i["note"]})' for i in weak],
+                    "improvement_done": q["improved"],
+                    "path": path_for("qsc_detail", brand_id, shop=q["shop"])})
+    return {"results_lowest_first": out, "screen_path": path_for("qsc_dashboard", brand_id)}
+
+
+# ---------------- 도구 4: 화면 찾기 ----------------
+CREATE_WORDS = ["만들", "생성", "새로", "추가", "등록"]
+
+
+def find_screen(query, brand_id=298, limit=3):
+    scored = []
+    emb = _emb_scores("menu", _menu_texts, query)
+    for m in MENU:
+        s = _kw(_score(query, [m["name"], *m["keywords"]]) + 0.5 * _score(query, [m["desc"]]), emb) + emb.get(m["id"], 0)
+        if s > 1.5:
+            scored.append((s, m))
+    scored.sort(key=lambda x: -x[0])
+    wants_create = any(w in query for w in CREATE_WORDS)
+    out = []
+    for _, m in scored[:limit]:
+        params = {}
+        if wants_create and m.get("search_params"):
+            params = {k: "true" for k in m["search_params"]}
+        out.append({"name": m["name"], "location": m["group"], "desc": m["desc"],
+                    "path": path_for(m["id"], brand_id, **params),
+                    "opens_create_form": bool(params)})
+    return out

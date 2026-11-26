@@ -1,0 +1,251 @@
+"""프랜솔 AI 에이전트.
+
+- claude 모드: ANTHROPIC_API_KEY(또는 ant auth login)가 있으면 Claude가 질문을 이해하고 도구를 골라 답한다.
+- rule 모드: 키가 없을 때. 키워드 규칙으로 같은 도구를 호출한다(데모·오프라인용).
+두 모드 모두 tools.py의 같은 도구만 쓰므로, 숫자와 데이터는 항상 실제 데이터에서 나온다.
+답변 속 [버튼 이름](/brand/...) 링크는 화면에서 '이동' 버튼으로 바뀐다.
+"""
+import json
+import os
+
+import embed as E
+import tools as T
+
+MODE = os.environ.get("AGENT_MODE") or ("claude" if os.environ.get("ANTHROPIC_API_KEY") else "rule")
+MODEL = os.environ.get("AGENT_MODEL", "claude-opus-5-5")
+
+
+def reply(message, history=None, brand_id=298):
+    if MODE == "claude":
+        try:
+            return _claude(message, history or [], brand_id)
+        except Exception as e:  # 키 오류·네트워크 문제 시 규칙 모드로 대체
+            out = _rule(message, brand_id)
+            out["answer"] = f"(AI 연결 실패: {type(e).__name__} → 기본 모드로 답변)\n\n" + out["answer"]
+            return out
+    return _rule(message, brand_id)
+
+
+# =====================================================================
+# rule 모드
+# =====================================================================
+REVIEW_GUIDE = {
+    "대기": ("피크 시간 인력 배치를 점검하고, 대기 안내 문구를 사용하도록 안내하세요.", "배달·포장 매뉴얼"),
+    "위생": ("즉시 매장 청결 점검을 요청하고, QSC 청결 항목 재점검을 권장합니다.", "위생 관리 매뉴얼"),
+    "맛": ("레시피 계량 준수 여부를 확인하세요.", "에스프레소 머신 청소"),
+    "친절": ("응대 교육 재이수를 요청하세요.", "고객 클레임 응대"),
+    "포장": ("포장 절차 준수 여부를 확인하세요.", "배달·포장 매뉴얼"),
+}
+
+
+def _link(label, path):
+    return f"[{label}]({path})"
+
+
+def _manual_path(title, brand_id):
+    m = next((x for x in T.MANUALS if x["title"] == title), None)
+    return T.path_for("manual", brand_id, id=m["id"]) if m else T.path_for("manual", brand_id)
+
+
+INTENT_MIN_SIM = 0.5  # 임베딩 질문 유형 판단의 최소 유사도
+
+
+def _intent(msg):
+    """질문 유형: 키워드가 있으면 키워드로, 없으면 임베딩(뜻이 가까운 예시 문장)으로 판단."""
+    n = T._norm(msg)
+    if any(w in n for w in ["리뷰", "별점", "평점"]) and not ("등록현황" in n or "플레이스" in n):
+        return "review", "keyword"
+    if any(w in n for w in ["qsc", "점검", "심사", "청결점수", "위생점수"]):
+        return "qsc", "keyword"
+    if "레시피" in n or "만드는" in n:
+        return "recipe", "keyword"
+    if "매뉴얼" in n or "가이드" in n:
+        return "manual", "keyword"
+    if E.available():
+        it, sim, _ = E.classify_intent(E.encode_query(msg))
+        if sim >= INTENT_MIN_SIM:
+            return it, f"embedding {sim:.2f}"
+    return None, "none"
+
+
+def _rule(msg, brand_id):
+    n = T._norm(msg)
+    is_where = any(w in n for w in ["어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶"])
+    intent, how = _intent(msg)
+    out = _rule_answer(msg, n, is_where, intent, brand_id)
+    out["intent"] = f"{intent or '-'} ({how})"
+    out["search"] = "embedding" if E.available() else "keyword"
+    return out
+
+
+def _rule_answer(msg, n, is_where, intent, brand_id):
+    # 1) 리뷰
+    if intent == "review":
+        d1, d2, label = T.resolve_date_range(msg)
+        shop = T.find_shop(msg)
+        st = T.get_review_stats(str(d1), str(d2), shop, brand_id)
+        if not st["worst_first"]:
+            return {"answer": f"{label}에 등록된 리뷰가 없어요.\n\n" + _link("리뷰 화면 열기", st["screen_path"]), "mode": "rule"}
+        lines = [f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준" + (f" · {shop}" if shop else ", 평점 낮은 매장 순이에요.")]
+        for i, r in enumerate(st["worst_first"][:3], 1):
+            issue = ", ".join(r["top_issues"]) or "특이사항 없음"
+            lines.append(f"{i}. **{r['shop']}** 평균 ★{r['avg_rating']} · 부정 {r['negative']}/{r['reviews']}건 · 주요 불만: {issue}")
+            if r["sample_negative"]:
+                lines.append(f"   - \"{r['sample_negative'][0]}\"")
+        worst = st["worst_first"][0]
+        if worst["top_issues"] and worst["avg_rating"] < 3.5:
+            g, manual = REVIEW_GUIDE.get(worst["top_issues"][0], ("", None))
+            lines.append(f"\n**지침** · {worst['shop']}: {g}")
+            if manual:
+                lines.append(_link(f"{manual} 보기", _manual_path(manual, brand_id)))
+        lines.append(_link(f"{worst['shop']} 리뷰 보기", worst["path"]))
+        lines.append(_link("지점별 리뷰현황 열기", st["screen_path"]))
+        return {"answer": "\n".join(lines), "mode": "rule"}
+
+    # 2) QSC 결과 (만들기·등록 같은 '하는 법' 질문은 화면 안내로)
+    if intent == "qsc" and not any(w in n for w in T.CREATE_WORDS) and not is_where:
+        shop = T.find_shop(msg)
+        res = T.get_qsc_results(shop, brand_id)["results_lowest_first"]
+        if shop:
+            r = res[0]
+            diff = f" (지난 점검 {r['previous_total']}점 → {r['total'] - r['previous_total']:+d})" if r["previous_total"] else ""
+            cats = " / ".join(f"{k} {v}" for k, v in r["by_category"].items())
+            lines = [f"**{shop} 최근 QSC ({r['date']}, {r['inspector']})**: 총점 **{r['total']}점**{diff}", f"- {cats}"]
+            if r["weak_items"]:
+                lines.append("- 감점 항목: " + "; ".join(r["weak_items"]))
+                lines.append(f"\n**지침** · 개선조치 {'완료' if r['improvement_done'] else '**미완료**'} 상태예요. "
+                             + ("개선조치 등록을 요청하고 재점검 일정을 잡으세요." if not r["improvement_done"] else "다음 정기 점검에서 재확인하세요."))
+                lines.append(_link("개선조치 조회", T.path_for("qsc_feedback", brand_id)))
+            lines.append(_link("점검 상세 보기", r["path"]))
+        else:
+            lines = ["**최근 QSC 점검 결과 하위 3개 매장**이에요."]
+            for i, r in enumerate(res[:3], 1):
+                weakest = min(r["by_category"], key=r["by_category"].get)
+                lines.append(f"{i}. **{r['shop']}** {r['total']}점 · 가장 약한 영역 {weakest} {r['by_category'][weakest]}점"
+                             + ("" if r["improvement_done"] else " · 개선조치 미완료"))
+            lines.append(f"\n**지침** · {res[0]['shop']}은(는) 재점검 우선 대상이에요.")
+            lines.append(_link(f"{res[0]['shop']} 점검 상세", res[0]["path"]))
+            lines.append(_link("QSC 대시보드 열기", T.get_qsc_results(None, brand_id)["screen_path"]))
+        return {"answer": "\n".join(lines), "mode": "rule"}
+
+    # 3) 레시피·매뉴얼 검색
+    kind = intent if intent in ("recipe", "manual") else "any"
+    wants_screen = intent == "screen" or any(w in n for w in T.CREATE_WORDS) or is_where
+    if not wants_screen or kind != "any":
+        hits = T.search_docs(msg, kind, brand_id)
+        if hits:
+            h = hits[0]
+            if h["kind"] == "recipe":
+                lines = [f"**{h['title']}** ({h['category']})", "재료: " + ", ".join(h["ingredients"])]
+                lines += [f"{i}. {s}" for i, s in enumerate(h["steps"], 1)]
+                lines.append(_link("레시피 화면에서 보기", h["path"]))
+            else:
+                lines = [f"**{h['title']}** ({h['category']})"] + [f"- {b}" for b in h["body"]]
+                lines.append(_link("매뉴얼 열기", h["path"]))
+            others = [x["title"] for x in hits[1:]]
+            if others:
+                lines.append("\n비슷한 문서: " + ", ".join(others))
+            return {"answer": "\n".join(lines), "mode": "rule"}
+        if kind != "any":
+            screen = "recipe" if kind == "recipe" else "manual"
+            return {"answer": f"'{msg}'와 일치하는 {('레시피' if kind == 'recipe' else '매뉴얼')}를 찾지 못했어요. 등록 여부를 확인해 보세요.\n"
+                              + _link("목록 열기", T.path_for(screen, brand_id)), "mode": "rule"}
+
+    # 4) 화면 안내
+    screens = T.find_screen(msg, brand_id)
+    if screens:
+        s = screens[0]
+        lines = [f"**{s['name']}** 화면에서 할 수 있어요.", f"- 위치: {s['location']} > {s['name']}", f"- {s['desc']}"]
+        if s["opens_create_form"]:
+            lines.append("- 버튼을 누르면 **새로 만들기 창이 열린 상태**로 이동해요.")
+        lines.append(_link(f"{s['name']}(으)로 이동", s["path"]))
+        if len(screens) > 1:
+            lines.append("\n관련 화면: " + " · ".join(_link(x["name"], x["path"]) for x in screens[1:]))
+        return {"answer": "\n".join(lines), "mode": "rule"}
+
+    return {"answer": "질문을 이해하지 못했어요. 이렇게 물어보세요.\n- 아이스 아메리카노 레시피 알려줘\n- 어제 리뷰 안 좋았던 매장은?\n"
+                      "- 부산서면점 QSC 결과 어때?\n- 교육 이수율 어디서 봐?", "mode": "rule"}
+
+
+# =====================================================================
+# claude 모드 (Messages API + 도구 호출 루프)
+# =====================================================================
+TOOLS = [
+    {"name": "search_docs", "description": "프랜솔에 등록된 레시피·매뉴얼을 검색한다. 메뉴명 줄임말(아아, 뜨아 등)도 검색된다. 결과의 path는 해당 문서 화면 주소.",
+     "input_schema": {"type": "object", "properties": {
+         "query": {"type": "string", "description": "검색어. 예: 아이스 아메리카노, 위생 관리"},
+         "kind": {"type": "string", "enum": ["any", "recipe", "manual"]}}, "required": ["query", "kind"], "additionalProperties": False}},
+    {"name": "get_review_stats", "description": "기간(및 선택한 매장)의 네이버·카카오·구글 리뷰를 매장별로 집계한다. 평점 낮은 매장 순으로 평균 별점, 부정 리뷰 수, 주요 불만 유형, 대표 부정 리뷰를 돌려준다.",
+     "input_schema": {"type": "object", "properties": {
+         "date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"},
+         "shop": {"type": "string", "description": "매장명(선택). 예: 홍대입구점"}}, "required": ["date_from", "date_to"], "additionalProperties": False}},
+    {"name": "get_qsc_results", "description": "매장별 최근 QSC(품질·서비스·청결) 점검 결과를 점수 낮은 순으로 돌려준다. 총점, 영역별 점수, 감점 항목, 지난 점검 대비, 개선조치 여부 포함.",
+     "input_schema": {"type": "object", "properties": {"shop": {"type": "string", "description": "매장명(선택)"}}, "additionalProperties": False}},
+    {"name": "find_screen", "description": "사용자가 하려는 일에 맞는 프랜솔 메뉴 화면을 찾는다. 결과에 메뉴 위치, 기능 설명, 이동 주소(path)가 있다. '만들기/등록' 의도면 생성 창이 열린 주소를 줄 수도 있다.",
+     "input_schema": {"type": "object", "properties": {"query": {"type": "string", "description": "하려는 일. 예: 교육 이수율 확인, 점검표 만들기"}},
+                      "required": ["query"], "additionalProperties": False}},
+]
+
+SYSTEM = """너는 프랜차이즈 본사용 SaaS '프랜솔(FranSOL)' PC웹 우측 하단의 AI 도우미다. 사용자는 프랜차이즈 본사 직원이다.
+오늘 날짜는 {today}이다. '어제', '지난주' 같은 표현은 이 날짜 기준으로 계산한다.
+
+할 일
+- Lv1 조회: 레시피·매뉴얼 내용, 리뷰 분석, QSC 결과를 도구로 조회해 요약하고, 본사가 취할 지침(다음 행동)을 한두 줄 제시한다.
+- Lv2 안내: 기능 위치와 사용법을 설명하고 해당 화면으로 이동할 링크를 준다.
+
+규칙
+- 데이터·숫자·메뉴 위치는 반드시 도구 결과에서만 가져온다. 도구에 없는 내용은 모른다고 말한다.
+- 답변은 한국어, 짧게(5~8줄). 핵심 숫자는 **굵게**.
+- 이동 링크는 도구 결과의 path를 그대로 써서 마크다운 링크로 쓴다. 예: [레시피 화면에서 보기](/brand/298/recipe?keyword=...)
+  링크는 답변 끝에 1~3개. path를 지어내지 않는다.
+- 지침은 관련 매뉴얼(search_docs)이나 화면(find_screen)과 연결되면 링크를 함께 준다."""
+
+
+def _run_tool(name, args, brand_id):
+    if name == "search_docs":
+        return T.search_docs(args["query"], args.get("kind", "any"), brand_id)
+    if name == "get_review_stats":
+        return T.get_review_stats(args["date_from"], args["date_to"], args.get("shop"), brand_id)
+    if name == "get_qsc_results":
+        return T.get_qsc_results(args.get("shop"), brand_id)
+    if name == "find_screen":
+        return T.find_screen(args["query"], brand_id)
+    return {"error": f"unknown tool {name}"}
+
+
+_client = None
+
+
+def _claude(message, history, brand_id):
+    global _client
+    import anthropic
+    if _client is None:
+        _client = anthropic.Anthropic()
+    messages = [{"role": h["role"], "content": h["content"]} for h in history[-8:] if h.get("content")]
+    messages.append({"role": "user", "content": message})
+    used = []
+    for _ in range(6):
+        resp = _client.beta.messages.create(
+            model=MODEL, max_tokens=4000,
+            system=SYSTEM.format(today=T.TODAY.isoformat()),
+            tools=TOOLS, messages=messages,
+            output_config={"effort": "low"},          # 채팅 응답 속도 우선
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+        )
+        if resp.stop_reason == "refusal":
+            return {"answer": "이 요청에는 답변할 수 없어요.", "mode": "claude", "tools": used}
+        if resp.stop_reason != "tool_use":
+            text = "".join(b.text for b in resp.content if b.type == "text")
+            return {"answer": text, "mode": "claude", "tools": used}
+        messages.append({"role": "assistant", "content": resp.content})
+        results = []
+        for b in resp.content:
+            if b.type == "tool_use":
+                used.append(b.name)
+                try:
+                    out = _run_tool(b.name, b.input, brand_id)
+                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False)})
+                except Exception as e:
+                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": str(e), "is_error": True})
+        messages.append({"role": "user", "content": results})
+    return {"answer": "답변을 만드는 데 실패했어요. 질문을 조금 더 구체적으로 해 주세요.", "mode": "claude", "tools": used}

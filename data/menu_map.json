@@ -1,0 +1,43 @@
+{
+  "_note": "프랜솔 PC웹 메뉴 지도. path의 {brandId}는 현재 로그인한 브랜드 ID로 치환. search_params가 없는 화면은 해당 화면까지만 이동 가능(검색어·필터 전달 불가).",
+  "menus": [
+    {"id": "brand_list", "group": "프랜차이즈 > 프랜차이즈 관리", "name": "가맹본부/브랜드", "path": "/franchise", "desc": "가맹본부와 소속 브랜드 목록을 보고 브랜드를 선택합니다.", "keywords": ["브랜드 목록", "본부", "브랜드 선택", "브랜드 전환"]},
+    {"id": "shop_list", "group": "프랜차이즈 > 프랜차이즈 관리", "name": "매장리스트", "path": "/brand/{brandId}/shop", "desc": "브랜드 소속 매장(직영점·가맹점) 목록과 매장 정보를 관리합니다.", "keywords": ["매장", "가맹점", "지점", "매장 등록", "매장 목록"]},
+    {"id": "transfer", "group": "프랜차이즈 > 프랜차이즈 관리", "name": "양도양수/명의변경", "path": "/brand/{brandId}/transfer", "desc": "매장 양도양수와 점주 명의변경을 처리합니다.", "keywords": ["양도", "양수", "명의변경", "점주 변경"]},
+    {"id": "owner_inquiry", "group": "프랜차이즈 > 프랜차이즈 관리", "name": "점주문의 관리", "path": "/franchise/ownerInquiry", "desc": "점주가 본사에 남긴 문의를 확인하고 답변합니다.", "keywords": ["점주 문의", "문의", "건의", "답변"]},
+    {"id": "trade_area", "group": "프랜차이즈 > 상권분석", "name": "출점거리 분석", "path": "/franchise/marketAnalysis/tradeAreaAnalysis", "desc": "출점 예정지 주변 상권, 경쟁 브랜드 분포, 기존 매장과의 거리를 지도에서 확인합니다.", "keywords": ["상권", "출점", "입지", "경쟁 브랜드", "영업지역"]},
+    {"id": "member_list", "group": "프랜차이즈 > 멤버 관리", "name": "멤버리스트", "path": "/franchise/member", "desc": "본사 직원 계정 목록을 보고 추가·관리합니다.", "keywords": ["직원 계정", "멤버", "본사 직원", "계정 추가"]},
+    {"id": "permission", "group": "프랜차이즈 > 멤버 관리", "name": "권한 관리", "path": "/franchise/group", "desc": "본사 직원 그룹별 메뉴 접근 권한을 설정합니다.", "keywords": ["권한", "접근 권한", "그룹", "관리자"]},
+    {"id": "employee_visit", "group": "프랜차이즈 > 멤버 관리", "name": "본사 직원 방문 관리 (베타)", "path": "/franchise/member/employee-visit", "desc": "슈퍼바이저 등 본사 직원의 매장 방문 기록을 관리합니다.", "keywords": ["방문", "슈퍼바이저", "SV", "매장 방문"]},
+
+    {"id": "dashboard", "group": "통합 대시보드", "name": "대시보드", "path": "/brand/{brandId}/mainDashboard/dashboard", "desc": "브랜드 운영 현황(매장, 교육, QSC, 공지 등)을 한눈에 봅니다.", "keywords": ["대시보드", "현황", "요약", "홈", "KPI"]},
+
+    {"id": "notice", "group": "공지&정보전달 > 브랜드별 운영 관리", "name": "브랜드 공지사항", "path": "/brand/{brandId}/notice", "desc": "가맹점에 공지를 작성·발송하고 매장별 읽음 여부를 확인합니다.", "keywords": ["공지", "공지사항", "읽음", "안 읽은 매장", "알림톡"]},
+    {"id": "push", "group": "공지&정보전달 > 브랜드별 운영 관리", "name": "푸시 발송", "path": "/brand/{brandId}/push", "desc": "점주·직원 앱으로 푸시 알림을 보냅니다.", "keywords": ["푸시", "알림", "앱 알림 보내기"]},
+    {"id": "popup", "group": "공지&정보전달 > 브랜드별 운영 관리", "name": "팝업 관리", "path": "/brand/{brandId}/popUp", "desc": "앱 실행 시 보이는 팝업을 등록·관리합니다.", "keywords": ["팝업", "배너"]},
+    {"id": "contact", "group": "공지&정보전달 > 브랜드별 운영 관리", "name": "연락처 즐겨찾기", "path": "/brand/{brandId}/contact", "desc": "자주 쓰는 협력사·담당자 연락처를 모아 둡니다.", "keywords": ["연락처", "전화번호", "협력사", "거래처"]},
+
+    {"id": "review_by_shop", "group": "매장리뷰 분석 > 리뷰분석 솔루션", "name": "지점별 리뷰현황", "path": "/brand/{brandId}/review-analysis", "desc": "네이버·카카오·구글 리뷰를 모아 매장별 평점과 부정 리뷰가 많은 매장 순위를 봅니다.", "keywords": ["리뷰", "별점", "평점", "부정 리뷰", "악성 리뷰", "리뷰 안 좋은 매장"]},
+    {"id": "review_place", "group": "매장리뷰 분석 > 리뷰분석 솔루션", "name": "지점별 등록현황", "path": "/brand/{brandId}/review-analysis/place-dashboard", "desc": "각 매장의 지도 플랫폼(네이버·카카오·구글) 등록 상태를 확인합니다.", "keywords": ["플레이스 등록", "네이버 플레이스", "리뷰 연동", "등록 현황"]},
+
+    {"id": "qsc_dashboard", "group": "QSC(매장점검) > QSC 대시보드", "name": "QSC 대시보드", "path": "/brand/{brandId}/qsc/dashboard", "desc": "매장 점검 점수 추이와 매장별 QSC 현황을 봅니다.", "keywords": ["QSC", "점검 점수", "위생", "품질", "청결", "매장 점검 현황"]},
+    {"id": "qsc_matching", "group": "QSC(매장점검) > QSC 점검 준비", "name": "[1단계] 심사원 매칭", "path": "/brand/{brandId}/qsc/evaluation/matching", "desc": "점검할 매장과 심사원(슈퍼바이저)을 연결합니다.", "keywords": ["심사원", "점검자 배정", "슈퍼바이저 배정"]},
+    {"id": "qsc_module", "group": "QSC(매장점검) > QSC 점검 준비", "name": "[2단계] 점검항목 모듈관리", "path": "/brand/{brandId}/qsc/evaluation/module", "search_params": {"openCreateModule": "true면 점검항목 모듈 생성 창이 열린 상태로 이동"}, "desc": "점검 항목을 모듈 단위로 만들고 관리합니다.", "keywords": ["점검 항목", "체크 항목", "모듈"]},
+    {"id": "qsc_checklist", "group": "QSC(매장점검) > QSC 점검 준비", "name": "[3단계] 매장점검표 관리", "path": "/brand/{brandId}/qsc/evaluation/checkList", "search_params": {"openCreateChecklist": "true면 점검표 생성 창이 열린 상태로 이동"}, "desc": "점검 항목 모듈을 묶어 매장 점검표를 만듭니다.", "keywords": ["점검표", "체크리스트", "점검표 만들기"]},
+    {"id": "qsc_plan", "group": "QSC(매장점검) > QSC 점검 준비", "name": "[4단계] 점검운영계획 관리", "path": "/brand/{brandId}/qsc/evaluation/manage", "search_params": {"openCreateManage": "true면 점검 계획 생성 창이 열린 상태로 이동"}, "desc": "언제 어떤 매장을 어떤 점검표로 점검할지 계획을 세웁니다.", "keywords": ["점검 계획", "점검 일정", "정기 점검"]},
+    {"id": "qsc_feedback", "group": "QSC(매장점검) > QSC 개선 내역", "name": "개선조치 조회", "path": "/brand/{brandId}/qsc/feedback/manage", "desc": "점검에서 지적된 항목에 대한 매장의 개선조치 내역을 확인합니다.", "keywords": ["개선조치", "시정", "지적 사항", "재점검"]},
+    {"id": "qsc_report", "group": "QSC(매장점검) > QSC 점검 결과", "name": "심사보고서 조회", "path": "/brand/{brandId}/qsc/report/manage", "desc": "매장별 점검 보고서 목록을 조회합니다.", "keywords": ["점검 보고서", "심사보고서", "점검 결과"]},
+    {"id": "qsc_detail", "group": "QSC(매장점검) > QSC 점검 결과", "name": "심사결과 상세조회", "path": "/brand/{brandId}/qsc/report/detail", "desc": "점검 항목별 상세 점수와 감점 내역을 봅니다.", "keywords": ["감점", "항목별 점수", "상세 결과"]},
+
+    {"id": "salary", "group": "노무 관리(HR) > 노무 관리", "name": "노무", "path": "/brand/{brandId}/salary", "desc": "출퇴근 기록과 근태를 급여와 연동해 계산하고 급여명세서를 발송합니다.", "keywords": ["급여", "근태", "출퇴근", "급여명세서", "노무"]},
+
+    {"id": "manual", "group": "매뉴얼&레시피 > 매뉴얼 관리", "name": "매뉴얼", "path": "/brand/{brandId}/manual", "desc": "운영 매뉴얼을 등록하고 최신 버전만 노출되도록 관리합니다. 열람 현황도 확인합니다.", "keywords": ["매뉴얼", "운영 매뉴얼", "위생 매뉴얼", "오픈 마감"]},
+    {"id": "recipe", "group": "매뉴얼&레시피 > 매뉴얼 관리", "name": "레시피", "path": "/brand/{brandId}/recipe", "desc": "메뉴별 레시피를 대분류·중분류로 등록하고 검색합니다.", "keywords": ["레시피", "제조법", "메뉴 만드는 법", "음료", "조리"]},
+
+    {"id": "education", "group": "교육시스템(LMS) > 동영상 교육 관리", "name": "교육 관리", "path": "/brand/{brandId}/education", "desc": "동영상 교육 콘텐츠와 챕터를 등록·배포합니다.", "keywords": ["교육", "교육 등록", "동영상 교육", "신입 교육", "법정교육"]},
+    {"id": "education_status", "group": "교육시스템(LMS) > 동영상 교육 관리", "name": "교육 현황", "path": "/brand/{brandId}/education/status", "desc": "매장·직원별 교육 이수율을 확인합니다.", "keywords": ["이수율", "교육 현황", "미이수", "교육 안 들은"]},
+
+    {"id": "contract_status", "group": "전자계약 > 전자계약 관리", "name": "전자계약 발송 현황", "path": "/brand/{brandId}/sign-contract", "desc": "보낸 전자계약서의 서명 현황을 확인합니다.", "keywords": ["전자계약", "계약서", "서명", "가맹 계약", "근로계약"]},
+    {"id": "contract_template", "group": "전자계약 > 전자계약 관리", "name": "전자계약 템플릿", "path": "/brand/{brandId}/sign-contract/template", "desc": "계약서 양식(템플릿)을 만들고 관리합니다.", "keywords": ["계약서 양식", "템플릿"]}
+  ]
+}

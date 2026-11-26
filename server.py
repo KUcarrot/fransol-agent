@@ -1,0 +1,54 @@
+"""프랜솔 AI 에이전트 프로토타입 서버.
+
+실행:  .venv/bin/uvicorn server:app --port 8082
+접속:  http://localhost:8082
+"""
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+import agent
+import embed as E
+import tools as T
+
+app = FastAPI(title="FranSOL AI Agent Prototype")
+WEB = Path(__file__).parent / "web"
+
+
+class ChatIn(BaseModel):
+    message: str
+    history: list[dict] = []
+    brand_id: int = 298
+
+
+@app.post("/api/chat")
+def chat(body: ChatIn):
+    return agent.reply(body.message.strip(), body.history, body.brand_id)
+
+
+@app.get("/api/info")
+def info():
+    return {"mode": agent.MODE, "model": agent.MODEL if agent.MODE == "claude" else None, "today": T.TODAY.isoformat(),
+            "search": "embedding" if E.available() else "keyword"}
+
+
+DATASETS = {"menu": lambda: T.MENU, "recipes": lambda: T.RECIPES, "manuals": lambda: T.MANUALS,
+            "reviews": lambda: T.REVIEWS, "qsc": lambda: T.QSC, "shops": lambda: T.SHOPS}
+
+
+@app.get("/api/data/{name}")
+def data(name: str):
+    if name not in DATASETS:
+        raise HTTPException(404)
+    return DATASETS[name]()
+
+
+@app.get("/")
+def index():
+    return FileResponse(WEB / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=WEB), name="static")
