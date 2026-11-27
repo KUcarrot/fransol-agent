@@ -29,9 +29,9 @@ python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn anthropic fastemb
 ```
 
 - **AI 키가 없으면** 기본 모드로 실행됩니다. 질문 유형 판단과 문서·화면 찾기를 **임베딩 검색**(서버 안에서만 동작)으로 합니다.
-  - 처음 실행할 때 공개 임베딩 모델(`intfloat/multilingual-e5-large`, 약 2.2GB)을 한 번 내려받아 `~/.cache/fastembed`에 저장합니다. 이후에는 인터넷 없이 동작합니다.
-  - `SEARCH_MODE=keyword`로 실행하면 임베딩 없이 예전 키워드 검색만 씁니다. fastembed가 없거나 모델을 못 받으면 자동으로 키워드 검색으로 돌아갑니다.
-  - `EMBED_MODEL`로 다른 모델을 고를 수 있습니다. 작은 모델(MiniLM 220MB, mpnet 1GB)도 시험했지만 한국어 정확도가 낮았습니다.
+  - 기본 모델은 `jhgan/ko-sroberta-multitask`입니다. 처음 한 번 약 440MB의 ONNX 가중치를 내려받아 `data/.embed_cache/models`에 저장합니다.
+  - 메뉴·문서 검색과 질문 의도 판별에 같은 모델을 사용합니다. 의도는 1위 유사도 0.62 이상이고 1·2위 차이가 0.16 이상일 때, 메뉴는 1위 유사도가 0.70 이상일 때 의미 검색 결과를 사용합니다. 기준에 미달하면 추가 정보를 요청합니다.
+  - `SEARCH_MODE=keyword`로 키워드 모드를 선택할 수 있습니다. 모델 로딩에 실패해도 키워드 모드로 돌아갑니다. 다른 FastEmbed 모델을 비교하려면 `EMBED_MODEL`을 지정합니다.
 - **AI 키가 있으면** Claude가 질문을 이해하고 도구를 골라 답합니다.
   ```bash
   ANTHROPIC_API_KEY=... .venv/bin/uvicorn server:app --port 8082
@@ -68,7 +68,13 @@ web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widge
    실제 매뉴얼 본문이 들어오면 문단 단위로 잘라 임베딩해야 정확도가 올라갑니다.
 6. **LLM**: 사내 승인 모델로 교체할 수 있도록 LLM 호출은 `agent.py`의 `_claude()` 한 곳에 모여 있습니다.
 
-## 키워드 vs 임베딩 비교 (`python compare.py`, e5-large 기준)
+## 검색 방식 비교와 임계값 실험
+
+- `python compare.py`는 같은 질문을 키워드 모드와 기본 임베딩 모드에서 실행합니다.
+- `python -m evaluation.calibrate_thresholds`는 `data/team/`의 의도 250문항, 메뉴 50문항, 예외 56문항으로 SRoBERTa 기준을 보정하고 결과를 `output/embedding-thresholds/`에 저장합니다.
+- `python -m evaluation.compare_embeddings`는 추가로 `torch`와 `transformers`를 설치한 평가 환경에서 E5-large, KoE5, SRoBERTa를 비교합니다.
+
+### 초기 E5 비교 결과
 
 | 질문 | 키워드 | 임베딩 |
 |---|---|---|

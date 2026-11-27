@@ -1,0 +1,1502 @@
+[
+  {
+    "id": "INT001",
+    "query": "요새 손님들이 불평하는 매장 좀 뽑아줘",
+    "expected_intent": "review",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT002",
+    "query": "부산서면점 고객 후기에 뭐가 제일 많이 나와",
+    "expected_intent": "review",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT003",
+    "query": "지난달 별점 낮았던 프랜솔 지점",
+    "expected_intent": "review",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT004",
+    "query": "어제 평점 평균이 가장 낮았던 매장 3곳만 보여 주세요",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT005",
+    "query": "이번 주 손님들이 가장 많이 언급한 불만 주제가 뭐예요?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT006",
+    "query": "지난주 리뷰 중 부정으로 분류된 건이 얼마나 돼?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT007",
+    "query": "11월 전체 지점 리뷰에서 나쁜 평가가 많은 곳을 골라줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT008",
+    "query": "최근 한 달 평점하고 부정 리뷰 건수를 지점별로 비교해 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT009",
+    "query": "이번 주엔 부정 후기가 3건 이상 나온 매장이 있어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT010",
+    "query": "네이버랑 카카오맵 고객 후기에서 자주 나오는 불만 좀 정리해 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT011",
+    "query": "지점별 후기 건수가 적어도 별점이 낮으면 같이 알려줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT012",
+    "query": "어제 접수된 리뷰 중 서비스 얘기가 많이 나온 매장은?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT013",
+    "query": "최근 좋은 평가보다 불만 평가가 많은 지점이 어딘가요?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT014",
+    "query": "홍대입구점 어제 후기에 대기 얘기 몇 번 나왔어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT015",
+    "query": "부산서면점 리뷰에서 청결 관련 언급이 어떤 게 있었나요?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT016",
+    "query": "지난주 강남역점 리뷰의 평균 별점과 표본 수를 알려 주세요",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT017",
+    "query": "판교점 손님들 요즘 뭐라고 남겨?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT018",
+    "query": "성수점 최근 후기 중 부정 리뷰 원문 한두 개 읽어줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT019",
+    "query": "인천송도점 이번 달 별점 평균만 알려줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT020",
+    "query": "수원역점은 어제 댓글에서 불만이 실제로 있었어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT021",
+    "query": "대구동성로점 지난달 리뷰가 총 몇 건인지 알려 주세요",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT022",
+    "query": "광주충장로점 이번 주 후기에 손님들이 주로 뭐라고 했어요?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT023",
+    "query": "일산라페스타점 최근 7일 후기를 한 줄로 요약해 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT024",
+    "query": "대전둔산점 카페 고객 반응 요즘 어떰?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT025",
+    "query": "그저께 잠실새내점 별점 어땠는지 봐 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT026",
+    "query": "부산서면점 후기 체크 좀, 깔끔하단 말보다 불만이 많아?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT027",
+    "query": "강남역점 어제 별점 없는 후기까지 포함하면 후기가 몇 개야?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT028",
+    "query": "최근 고객 글에서 대기 때문에 화난 사례 하나만 골라줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT029",
+    "query": "별 다섯인데 내용은 불만인 리뷰도 부정으로 집계돼?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT030",
+    "query": "요즘 손님들 뭐땜에 별점을 낮게 주는거임",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT031",
+    "query": "후기 많은 곳 말고 평점 낮게 나온 지점부터 알려줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT032",
+    "query": "최근 7일 동안 리뷰에서 맛에 대한 불평은 어디서 자주 나왔나요?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT033",
+    "query": "부정 코멘트가 유독 몰린 지점 좀 뽑아 주라",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT034",
+    "query": "11월 25일에 들어온 리뷰만 보면 홍대입구점과 부산서면점 중 평점이 더 낮은 곳은?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT035",
+    "query": "10월 말부터 지금까지 들어온 리뷰를 볼 때 평균 평점이 제일 낮은 지점은?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT036",
+    "query": "지난달 고객 후기 중 불만 유형 상위 세 가지를 알려 주세요",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT037",
+    "query": "11월 24일부터 25일까지 지점별 후기 수랑 부정 건수를 보고 싶어요",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT038",
+    "query": "그제 리뷰 평균 AI 스코어 기준으로 낮았던 곳이 어디야?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT039",
+    "query": "이번 달 대구동성로점에서 디저트 때문에 아쉬워한 후기가 있었어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT040",
+    "query": "지난주 포장 얘기가 나온 부정 후기 몇 개만 인용해 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT041",
+    "query": "오늘 등록된 고객 리뷰가 있나 확인해 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT042",
+    "query": "지난주 일산라페스타점 리뷰에서 주차 얘기가 있었는지 봐 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT043",
+    "query": "오늘 말고 어제 매장 리뷰 요약해줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT044",
+    "query": "별점 비어 있는 후기들은 빼고 어제 평균 별점 알려줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT045",
+    "query": "댓글 원문 기준으로 인천송도점 손님이 배달에 불편을 느낀 사례 있어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT046",
+    "query": "부산서면점 평점과 고객 불만 본문을 같이 보여 줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT047",
+    "query": "분위기 좋다고 했는데 매장 청결을 지적한 후기가 있었는지 찾아줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT048",
+    "query": "판교점 이번 달 리뷰에서 부정으로 분류된 글이 몇 건이었어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT049",
+    "query": "대기랑 직원 응대를 같이 언급한 홍대입구점 부정 후기 있어?",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT050",
+    "query": "지난 30일 후기를 비교해서 본사에서 먼저 살펴볼 매장을 골라줘",
+    "expected_intent": "review",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT051",
+    "query": "수원역점 서비스 감점 사유가 뭐예요",
+    "expected_intent": "qsc",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT052",
+    "query": "최근 품질 서비스 청결 점검 하위 매장",
+    "expected_intent": "qsc",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT053",
+    "query": "부산서면점 지난 심사랑 이번 심사 총점 비교",
+    "expected_intent": "qsc",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT054",
+    "query": "부산서면점 마지막 QSC 결과 총점 몇 점인가요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT055",
+    "query": "수원역점 이번 점검에서 제일 약했던 영역이 어디였어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT056",
+    "query": "가장 최근 심사에서 청결 점수 낮은 매장 세 곳을 뽑아 주세요",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT057",
+    "query": "최근 QSC 결과 하위 지점과 개선조치 상태를 같이 알려 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT058",
+    "query": "점검에서 서비스 항목이 유독 낮은 지점이 어딘지 집계해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT059",
+    "query": "이번 매장점검 결과에서 품질 점수만 비교해 줄래",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT060",
+    "query": "전 지점 최신 QSC 점수 중 꼴찌는 몇 점이야?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT061",
+    "query": "제일 최근 점검에서 개선조치가 미완료인 매장을 확인해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT062",
+    "query": "마지막 심사에서 총점 80점 아래인 매장이 나왔나요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT063",
+    "query": "최근 점검 결과에서 재점검이 필요해 보이는 곳하고 이유 좀 정리해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT064",
+    "query": "강남역점 최근 매장점검에서 품질, 서비스, 청결 점수를 각각 알려 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT065",
+    "query": "홍대입구점 지난 심사와 비교해서 이번 총점이 올랐나요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT066",
+    "query": "잠실새내점 QSC 결과에 감점된 항목이 뭐였어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT067",
+    "query": "성수점 이번 점검의 개선조치가 완료됐는지 확인해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT068",
+    "query": "판교점 가장 최근에 점검받은 날이 언제였어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT069",
+    "query": "대구동성로점 최근 QSC의 서비스 점수가 몇 점인지 알려 주세요",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT070",
+    "query": "인천송도점 지난번 QSC와 최근 QSC 총점 차이가 얼마나 나요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT071",
+    "query": "광주충장로점 이번 점검에서 청결 점수하고 지적 사항을 알려 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT072",
+    "query": "대전둔산점 최근 심사 총점이랑 심사자도 알려줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT073",
+    "query": "일산라페스타점 최근 점검에서 낮게 나온 항목만 뽑아줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT074",
+    "query": "부산서면점 청결 평가 왜 낮았는지 항목별로 봐 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT075",
+    "query": "수원역점 응대랑 대기 시간 관리 점수가 어떻게 나왔나요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT076",
+    "query": "냉장고 정리에서 감점됐는지 부산서면점 최신 평가를 확인해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT077",
+    "query": "가장 최근 점검에서 부산서면점과 수원역점 중 총점이 낮은 곳은?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT078",
+    "query": "수원역점에 지난 점검 뒤 개선조치가 있었는지 상태만 알려줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT079",
+    "query": "부산서면점 이번 집계에서 화장실 청결 점수 몇 점이었어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT080",
+    "query": "서비스 평가 낮았던 매장 있으면 감점 코멘트도 같이 보여줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT081",
+    "query": "어느 지점이 최근 심사에서 품질보다 청결 점수가 크게 낮았어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT082",
+    "query": "이번에 점검 받은 매장들 중 제일 낮게 나온 항목이 뭐야?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT083",
+    "query": "지난번보다 총점이 내려간 지점 예시 보여 주세요",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT084",
+    "query": "최근 평가 기준으로 서면점 말고 청결 점수 안 좋은 지점 있어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT085",
+    "query": "QSC 숫자 말고 지적사항에 뭐라고 적혔는지 읽어 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT086",
+    "query": "큐에스씨 하위 매장 점수랑 약한 영역 확인 좀",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT087",
+    "query": "지난 심사 대비 부산서면점 점수가 얼마나 움직였는지 요약해",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT088",
+    "query": "가맹점 청결이 최근 점검에서 어떤 수준인지 결과로 설명해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT089",
+    "query": "점검 결과 기준으로 서비스 쪽 우선 확인할 지점 골라줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT090",
+    "query": "정기 평가 결과 중 테이블·바닥 청결 항목이 낮은 지점을 찾을 수 있어?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT091",
+    "query": "11월 점검 결과를 10월 것과 비교해서 홍대입구점 변화만 알려 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT092",
+    "query": "심사보고서 목록 말고 부산서면점 결과 숫자를 바로 읽어 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT093",
+    "query": "QSC 감점 중에서 아직 조치 안 된 사례가 있으면 알려줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT094",
+    "query": "이번 점검에서 바 청결이 낮았던 매장하고 현장 비고를 같이 알려줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT095",
+    "query": "서비스 점수가 100점이 아니었던 수원역점 점검 항목을 요약해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT096",
+    "query": "QSC 가장 낮은 매장의 이번 검사 날짜와 총점이 궁금해",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT097",
+    "query": "매장점검 중 원재료 소비기한 표기가 지적된 사례 있나요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT098",
+    "query": "최근 심사에서 직원 인사나 주문 정확도 쪽으로 감점된 곳 있어요?",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT099",
+    "query": "시정이 필요한 매장이 어떤 항목에서 지적됐는지 점검 결과로 알려 주세요",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT100",
+    "query": "품질 점검 점수 좋은 매장은 대체로 어느 정도인지 최신 결과로 비교해 줘",
+    "expected_intent": "qsc",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT101",
+    "query": "아이스티 컵에 얼음 먼저 넣어?",
+    "expected_intent": "recipe",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT102",
+    "query": "바닐라라떼 시럽 용량 좀",
+    "expected_intent": "recipe",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT103",
+    "query": "소금빵 오븐 몇 도 몇 분 돌려요",
+    "expected_intent": "recipe",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT104",
+    "query": "아이스 아메리카노 만들 때 컵에 들어가는 재료부터 알려 주세요",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT105",
+    "query": "뜨아 한 잔 만들 때 뜨거운 물은 얼마나 써요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT106",
+    "query": "카페라떼는 샷이랑 우유 비율을 어떻게 잡으면 돼?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT107",
+    "query": "바라 만들려는데 시럽 말고 필요한 재료가 뭐 있어?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT108",
+    "query": "카라멜 마키아토는 카라멜을 어느 단계에서 넣어?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT109",
+    "query": "콜브 원액을 물에 얼마나 희석해야 하는지 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT110",
+    "query": "돌체라떼에 연유 넣는 순서 좀 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT111",
+    "query": "말차라떼 우유 넣기 전에 파우더는 뭘로 풀어요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT112",
+    "query": "핫초코 만들 때 사용하는 소스랑 우유 양 알려 주세요",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT113",
+    "query": "딸라 한 잔 만드는 법 간단하게 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT114",
+    "query": "자몽에이드에 자몽청은 몇 그램 들어가?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT115",
+    "query": "레몬에이드 탄산수는 어느 정도 부으면 돼?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT116",
+    "query": "청포도에이드 만들 때 얼음이랑 청 중에 뭐부터 넣어?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT117",
+    "query": "캐모마일 티 티백을 몇 분 동안 우리면 되나요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT118",
+    "query": "얼그레이 티 우릴 때 물 온도가 어떻게 돼요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT119",
+    "query": "요거트 스무디에 들어가는 베이스랑 얼음 분량 적어 줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT120",
+    "query": "망고 스무디 만들 재료를 빠짐없이 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT121",
+    "query": "크로플 반죽을 와플기에 얼마나 구워요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT122",
+    "query": "치즈케이크 냉동 상태에서 꺼냈을 때 어떻게 내요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT123",
+    "query": "티라미수에 코코아 파우더는 언제 뿌려?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT124",
+    "query": "아아 첫 단계가 얼음 맞지? 다음 순서도 좀",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT125",
+    "query": "따뜻한 아메리카노 물 먼저 담는 건지 추출 먼저인지 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT126",
+    "query": "아이스 라떼 한 잔에 에스프레소 얼마나 들어감?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT127",
+    "query": "바닐라 라떼 위에 마지막으로 뭐 올려요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT128",
+    "query": "카라멜 마키아토 만들 재료 리스트만 줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT129",
+    "query": "더치 커피 희석하고 얼음 넣는 순서 헷갈려",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT130",
+    "query": "돌체는 우유 전에 연유를 넣는 건가요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT131",
+    "query": "그린티라떼 만들 때 파우더 얼마나 덜면 됨?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT132",
+    "query": "초코라떼 레시피 짧게, 어떤 순서대로 만들지 궁금해",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT133",
+    "query": "생딸기라떼에 청 쓰는지 퓨레 쓰는지 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT134",
+    "query": "청포도 에이드 한 잔 분량 재료 좀 불러줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT135",
+    "query": "레몬 에이드 컵에 청 넣고 다음에 뭐 넣는지 알려주세요",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT136",
+    "query": "자몽 에이드 레시피에서 과일청하고 탄산수의 양만 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT137",
+    "query": "캐모마일 차 뜨거운 물을 몇 ml 잡아야 해?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT138",
+    "query": "얼그레이 티 제조 순서를 간단히 설명해 줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT139",
+    "query": "요거트 스무디는 블렌더를 얼마나 돌려야 하나요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT140",
+    "query": "망고 스무디 갈기 전 어떤 재료를 넣는 거였지?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT141",
+    "query": "크로플 완성하고 어떤 토핑을 올리는지 확인해 줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT142",
+    "query": "치즈케이크 주문 들어오면 준비 순서가 어때?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT143",
+    "query": "티라미수 접시에 내는 순서만 짧게 설명해 줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT144",
+    "query": "소금빵 하나 굽는 데 필요한 재료와 순서 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT145",
+    "query": "에그타르트 데우려고 하는데 오븐 설정 어떻게 해야 돼?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT146",
+    "query": "아아 렛시피에서 샷 빼고 물이랑 얼음 양만 알려 줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT147",
+    "query": "카페라떼 만드는 법 중 우유 스티밍은 어떻게 하라고 나와?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT148",
+    "query": "콜드브루 만들때 원액 먼저 넣어요 정수 먼저 넣어요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT149",
+    "query": "딸기라떼에서 층은 어떻게 만들어요?",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT150",
+    "query": "레몬 에이드, 데코까지 포함해서 만드는 순서를 알려줘",
+    "expected_intent": "recipe",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT151",
+    "query": "손님이 환불 요구하면 어떤 순서로 대응해",
+    "expected_intent": "manual",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT152",
+    "query": "배달 음료 안 새게 포장하는 절차",
+    "expected_intent": "manual",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT153",
+    "query": "가게 오늘 닫을 때 시재는 어떻게 맞춰",
+    "expected_intent": "manual",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT154",
+    "query": "아침에 매장 열기 전에 꼭 할 일 체크리스트를 읽어 주세요",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT155",
+    "query": "오픈 준비 때 쇼케이스 온도는 언제 기록하는 거예요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT156",
+    "query": "출근하자마자 커피 머신 예열은 얼마 동안 시켜요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT157",
+    "query": "영업 시작 전에 POS에서 확인해야 하는 게 뭔가요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT158",
+    "query": "가게 마감 전에 직원이 끝내야 할 일을 순서대로 알려줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT159",
+    "query": "문 닫을 때 바닥 정리랑 쓰레기 처리는 어떤 절차야?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT160",
+    "query": "폐점할 때 냉장고 온도도 기록해야 하나요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT161",
+    "query": "퇴근 전에 머신에 해야 하는 청소를 빠짐없이 알려줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT162",
+    "query": "마감 때 백플러싱에 어떤 필터 쓰라고 돼 있어요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT163",
+    "query": "그라인더 버 청소 주기가 어떻게 되는지 알려 주세요",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT164",
+    "query": "근무 시작 전 손 세척 몇 초 하라고 매뉴얼에 나와?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT165",
+    "query": "파란색 행주는 어느 구역에 쓰는 건가요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT166",
+    "query": "도마랑 칼을 쓴 다음에 어떻게 소독해요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT167",
+    "query": "제빙기 안쪽은 며칠마다 씻어야 해?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT168",
+    "query": "근무복 관련해서 꼭 지켜야 할 위생 수칙이 뭐예요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT169",
+    "query": "우유 개봉하고 언제까지 쓰라고 되어 있어?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT170",
+    "query": "원재료 뜯은 날짜랑 소비기한을 어디에 표시해야 해?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT171",
+    "query": "재료 넣을 때 먼저 들어온 걸 먼저 쓰는 절차 알려줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT172",
+    "query": "냉장 원재료를 냉장고 바닥에 직접 두면 되는지 운영 기준 알려 주세요",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT173",
+    "query": "소비기한 지난 재료를 발견하면 매장에서 어떻게 처리해요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT174",
+    "query": "손님이 음료가 이상하다고 하면 어떤 순서로 응대해야 해?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT175",
+    "query": "컴플레인이 들어왔을 때 직원이 가장 먼저 할 말이 뭐야?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT176",
+    "query": "음료 재제조를 요청받으면 매뉴얼에 뭐라고 써있어?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT177",
+    "query": "환불 문의 받았을 때 점장 승인부터 받는지 알려 주세요",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT178",
+    "query": "클레임 처리하고 나서 업무일지에는 어떤 걸 남겨?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT179",
+    "query": "부정 후기 답글은 몇 시간 안에 달아야 하는지 가이드 읽어 줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT180",
+    "query": "고객 후기 답글에 영수증 정보 써도 되는지 운영 지침 알려줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT181",
+    "query": "같은 고객 불만이 반복될 때 본사 누구에게 공유하라고 되어 있어?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT182",
+    "query": "부정 리뷰에 답변할 때 사과랑 개선 얘기를 어떻게 구성하면 돼?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT183",
+    "query": "후기 대응 절차에서 개인정보 관련 주의사항만 알려 줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT184",
+    "query": "신규 직원 첫 출근날 필수 교육은 뭘 시켜야 돼?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT185",
+    "query": "신입 둘째 날에 가르치는 음료 관련 내용이 뭐예요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT186",
+    "query": "알바 첫 주 POS랑 주문 응대는 언제 교육해요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT187",
+    "query": "신입 교육 가이드의 3일 계획을 요약해 줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT188",
+    "query": "신입 교육 끝나면 동영상 이수 여부도 확인해야 하는지 절차 알려줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT189",
+    "query": "포장할 때 뜨거운 컵과 차가운 컵 같이 담아도 돼?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT190",
+    "query": "배달 주문 준비가 끝났을 때 품목 누락 확인은 어떤 순서로 해요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT191",
+    "query": "배달 나가기 전에 주문서는 어떻게 붙이라고 되어 있어?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT192",
+    "query": "손님 몰릴 때 대기 안내 멘트 쓰라는 운영 지침 좀 찾아줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT193",
+    "query": "종이 캐리어에 음료를 고정할 때 매뉴얼 순서 알려 주세요",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT194",
+    "query": "에스프레소 머신 약품 세척은 며칠 간격인가요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT195",
+    "query": "마감 후 가스 밸브는 어떻게 하라고 나와?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT196",
+    "query": "안전 매뉴얼에서 콘센트 관리 수칙만 알려 줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT197",
+    "query": "매장에 불이 났을 때 안내된 대피 절차를 요약해 줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT198",
+    "query": "업무 시작 전에 행주 구분과 앞치마 착용 기준을 확인해 줘",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT199",
+    "query": "영업 마감 때 스팀 노즐 세척이 체크리스트에 들어 있어?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT200",
+    "query": "청소하는 날 제빙기랑 그라인더 버를 각각 얼마나 자주 관리해야 해요?",
+    "expected_intent": "manual",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT201",
+    "query": "지점별 리뷰 등록 상태 보는 화면 열어줘",
+    "expected_intent": "screen",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT202",
+    "query": "뉴스 공지가 아니라 브랜드 공지 화면 어디임",
+    "expected_intent": "screen",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT203",
+    "query": "직원들이 영상을 끝까지 봤는지 어디서 확인해",
+    "expected_intent": "screen",
+    "previously_evaluated": true
+  },
+  {
+    "id": "INT204",
+    "query": "브랜드 전체 운영 요약을 보는 첫 화면으로 이동해 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT205",
+    "query": "본사 홈에서 점검이랑 교육 현황을 한꺼번에 보는 위치 알려줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT206",
+    "query": "새 지점 후보 주변 경쟁 브랜드를 지도에서 보는 화면이 어디예요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT207",
+    "query": "이미 운영 중인 가맹점하고 신규 후보지 거리를 재는 메뉴 위치 좀",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT208",
+    "query": "가맹점에 보낸 공지의 읽음 여부를 확인하는 메뉴는 어디야?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT209",
+    "query": "전체 점주 쪽으로 브랜드 안내문 작성하는 화면을 찾아줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT210",
+    "query": "직원 앱으로 푸시 알림 보내는 메뉴 열어 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT211",
+    "query": "점주들 핸드폰 앱에 푸시 넣고 싶은데 화면 위치 알려주세요",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT212",
+    "query": "앱 시작할 때 뜨는 프로모션 팝업은 어디서 등록해?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT213",
+    "query": "지난 이벤트 안내 배너를 내리는 메뉴가 어딘지 알려줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT214",
+    "query": "거래처 연락처 모아 둔 즐겨찾기는 어디서 열어요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT215",
+    "query": "자주 연락하는 협력사 번호 저장하는 메뉴 안내 좀",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT216",
+    "query": "여러 리뷰 채널의 지점 순위 표를 화면에서 확인하려면 어디로 가?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT217",
+    "query": "리뷰 원문을 지점별로 보는 메뉴 열어줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT218",
+    "query": "매장 지도 플랫폼 연동 상태가 보이는 화면 경로 좀 알려줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT219",
+    "query": "우리 지점이 구글 지도에 등록됐는지 확인하는 페이지 어디예요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT220",
+    "query": "매장 점검 점수 변화를 그래프로 보는 대시보드 위치 알려줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT221",
+    "query": "매장별 품질·서비스·청결 현황 페이지로 이동하고 싶어",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT222",
+    "query": "슈퍼바이저를 매장 심사원으로 배정하는 메뉴 어디임?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT223",
+    "query": "점검 대상 매장에 점검자 붙이고 싶은데 위치 알려 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT224",
+    "query": "청결 체크 항목을 모듈 단위로 추가하려면 어디로 가?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT225",
+    "query": "공통 점검 항목 모듈을 수정하려고 하는데 메뉴를 열어줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT226",
+    "query": "이미 쓰는 점검표 양식에 항목 모듈 더 넣는 화면 어딨어요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT227",
+    "query": "매장 체크리스트 양식 만들기부터 열 수 있는 버튼 있나요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT228",
+    "query": "다음 주 점검 날짜랑 대상 매장을 등록하는 페이지 어디야?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT229",
+    "query": "점검할 때 어떤 점검표 쓸지 일정에 지정하는 메뉴로 이동해 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT230",
+    "query": "가맹점이 시정 요청에 대해 올린 개선 내역 어디서 보죠?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT231",
+    "query": "재점검 전에 개선조치 진행됐는지 확인하는 화면 위치 찾아줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT232",
+    "query": "완료된 매장 심사의 보고서 목록 메뉴를 열어 주세요",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT233",
+    "query": "매장별로 올라온 점검 보고서를 찾아보는 위치가 어디야?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT234",
+    "query": "각 점검 항목의 5점 만점 점수를 상세로 보는 화면은 어디?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT235",
+    "query": "매장별 QSC 감점 이유 적힌 상세 페이지 직접 열어 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT236",
+    "query": "매뉴얼 신규 버전 등록하려고 하는데 어떤 메뉴에 있어?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT237",
+    "query": "직원이 운영 지침을 열람했는지 보는 메뉴 알려줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT238",
+    "query": "레시피 제목 검색해서 들어가려면 어디서 할 수 있어?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT239",
+    "query": "새 음료 제조법을 등록하는 화면 링크 주세요",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT240",
+    "query": "교육용 영상에 챕터 추가하는 메뉴 경로 보여줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT241",
+    "query": "신입 직원 영상 콘텐츠를 가맹점에 배포하는 화면 찾고 싶어",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT242",
+    "query": "동영상 강의 미이수 직원이 누구인지 조회하는 화면 열어 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT243",
+    "query": "점주 교육 이수율 보려면 어떤 화면으로 가야 돼?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT244",
+    "query": "어제 후기 특이사항을 직접 확인할 수 있는 리뷰 화면으로 보내 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT245",
+    "query": "공지 발송 대상 매장에 읽음 체크가 됐는지 볼 수 있는 메뉴 알려줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT246",
+    "query": "심사원 배정 마쳤는지 확인할 수 있는 QSC 메뉴 어디 있어요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT247",
+    "query": "점검 항목 묶음을 따로 관리하는 QSC 페이지가 필요해",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT248",
+    "query": "완료된 점검 보고서 여러 건을 목록으로 보는 화면 위치를 알려 주세요",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT249",
+    "query": "가맹본부 운영 데이터를 한눈에 보는 통합 화면을 열어 줘",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  },
+  {
+    "id": "INT250",
+    "query": "직원별 수강 기록 확인하려면 사이드바 어디 눌러야 되나요?",
+    "expected_intent": "screen",
+    "previously_evaluated": false
+  }
+]

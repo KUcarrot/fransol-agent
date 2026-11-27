@@ -1,0 +1,338 @@
+[
+  {
+    "id": "EXC001",
+    "task": "intent",
+    "query": "OTT에서 본 영화 리뷰들 반응 어때?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC002",
+    "task": "intent",
+    "query": "자동차 정기 점검에서 엔진오일 교체했는지 알려줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC003",
+    "task": "intent",
+    "query": "내일 강남에 비 올 확률 몇 퍼센트예요?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC004",
+    "task": "intent",
+    "query": "내 휴대폰 배터리 성능 검사 결과를 조회해 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC005",
+    "task": "intent",
+    "query": "국내 주식 중 오늘 반등한 종목 뽑아줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC006",
+    "task": "intent",
+    "query": "홍대입구점 지난달 카드 매출 총액 얼마야?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC007",
+    "task": "intent",
+    "query": "우리 브랜드 이번 분기 영업이익을 계산해 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC008",
+    "task": "intent",
+    "query": "학교 수업 평점이 평균 몇 점인지 계산해 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC009",
+    "task": "intent",
+    "query": "이력서 첨삭하고 자기소개 문장 다시 써 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC010",
+    "task": "intent",
+    "query": "아이폰에서 공유 앨범 만드는 법 알려줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC011",
+    "task": "intent",
+    "query": "영상 편집 프로그램 설치 매뉴얼 보여줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC012",
+    "task": "intent",
+    "query": "집에서 소고기 미역국 끓이는 레시피 알려줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC013",
+    "task": "intent",
+    "query": "구청에 전입신고 하려면 어떤 서류가 필요해?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC014",
+    "task": "intent",
+    "query": "콘서트 티켓 두 장 예약할래",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC015",
+    "task": "intent",
+    "query": "회의 녹음을 듣고 대화 내용을 받아써 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC016",
+    "task": "intent",
+    "query": "MS 이달 환율 기준으로 달러를 환전해도 될지 알려줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC017",
+    "task": "intent",
+    "query": "우리 매장 평가 관련해서 한번 봐줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC018",
+    "task": "intent",
+    "query": "청결 쪽 자료 찾아줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC019",
+    "task": "intent",
+    "query": "교육 관련해서 확인할 게 있는데",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC020",
+    "task": "intent",
+    "query": "손님 얘기 좀 보고 싶어",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC021",
+    "task": "intent",
+    "query": "점검 좀 알려줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC022",
+    "task": "intent",
+    "query": "레시피 관리를 해야 되는데",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC023",
+    "task": "intent",
+    "query": "서면점 건 어때?",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC024",
+    "task": "intent",
+    "query": "그 내용 어디 있는지 궁금해",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC025",
+    "task": "intent",
+    "query": "공지 쪽으로 뭔가 처리하고 싶어",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC026",
+    "task": "intent",
+    "query": "카페 운영 자료 좀",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC027",
+    "task": "intent",
+    "query": "다음에 해야 할 걸 알려줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC028",
+    "task": "intent",
+    "query": "직원 관련 건 확인 부탁해",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC029",
+    "task": "menu",
+    "query": "유튜브 영상 댓글 기록 보는 페이지가 어디야?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC030",
+    "task": "menu",
+    "query": "배달 기사 계정 등록하려면 어느 메뉴로 가?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC031",
+    "task": "menu",
+    "query": "휴대폰에서 앱 스토어 후기 관리 화면 열어줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC032",
+    "task": "menu",
+    "query": "은행 공동인증서를 갱신하는 메뉴 어디 있어?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC033",
+    "task": "menu",
+    "query": "이달 매출과 순이익 보고서 내려받는 화면 찾아줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC034",
+    "task": "menu",
+    "query": "엑셀에서 시트 공유 권한 설정하는 위치 알려 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC035",
+    "task": "menu",
+    "query": "운전면허 갱신 신청 페이지 링크 주세요",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC036",
+    "task": "menu",
+    "query": "기차표 예약 취소 메뉴 열어 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC037",
+    "task": "menu",
+    "query": "페이스북 계정 탈퇴하는 화면 어떻게 들어가?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC038",
+    "task": "menu",
+    "query": "휴대폰에서 배터리 교체 기록 조회하는 메뉴",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC039",
+    "task": "menu",
+    "query": "고객에게 할인 쿠폰을 새로 발급하는 화면",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC040",
+    "task": "menu",
+    "query": "매장 재고 자동 발주 조건을 바꾸려면 어디서 해?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC041",
+    "task": "menu",
+    "query": "학교 성적표에서 별점과 평점 보는 페이지",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC042",
+    "task": "menu",
+    "query": "자동차 보험 점검 목록 화면 보여 줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC043",
+    "task": "menu",
+    "query": "유료 이미지 구독 해지하는 메뉴 열어줘",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC044",
+    "task": "menu",
+    "query": "법원 전자소송에서 서류 제출하는 페이지 어디임?",
+    "expected": "out_of_scope"
+  },
+  {
+    "id": "EXC045",
+    "task": "menu",
+    "query": "교육 영상 쪽 메뉴 찾아줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC046",
+    "task": "menu",
+    "query": "리뷰 관련 화면으로 들어가고 싶어",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC047",
+    "task": "menu",
+    "query": "QSC 어디서 하면 되는지 안내해줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC048",
+    "task": "menu",
+    "query": "매장에 알림 보내는 거 좀 열어줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC049",
+    "task": "menu",
+    "query": "점검표 관련해서 보고 싶은 화면이 있어",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC050",
+    "task": "menu",
+    "query": "직원 교육 내역을 보거나 강의를 수정하려고 해",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC051",
+    "task": "menu",
+    "query": "공지랑 팝업 쪽에 들어가야 할 것 같아",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC052",
+    "task": "menu",
+    "query": "지점 점검 자료 화면 열어줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC053",
+    "task": "menu",
+    "query": "지점별 현황 메뉴 위치를 알려줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC054",
+    "task": "menu",
+    "query": "운영자 화면으로 이동시켜 줘",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC055",
+    "task": "menu",
+    "query": "자료 등록하는 곳이 어디더라",
+    "expected": "clarify"
+  },
+  {
+    "id": "EXC056",
+    "task": "menu",
+    "query": "아까 얘기한 그 화면 찾아줘",
+    "expected": "clarify"
+  }
+]

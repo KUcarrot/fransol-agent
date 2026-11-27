@@ -51,7 +51,7 @@ def _manual_path(title, brand_id):
 INTENT_MIN_SIM = 0.5  # 임베딩 질문 유형 판단의 최소 유사도
 
 
-def _intent(msg):
+def _intent(msg, *, query_vector=None, use_embedding=True):
     """질문 유형: 키워드가 있으면 키워드로, 없으면 임베딩(뜻이 가까운 예시 문장)으로 판단."""
     n = T._norm(msg)
     if any(w in n for w in ["리뷰", "별점", "평점", "평판", "후기", "악플", "불만", "칭찬", "반응", "별 하나", "1점", "화났"]):
@@ -63,24 +63,63 @@ def _intent(msg):
     if "매뉴얼" in n or "가이드" in n:
         return "manual", "keyword"
     if E.available():
-        it, sim, _ = E.classify_intent(E.encode_query(msg))
+        if not use_embedding:
+            return None, "none"
+        if query_vector is None:
+            query_vector = E.encode_query(msg)
+        it, sim, _ = E.classify_intent(query_vector)
         if sim >= INTENT_MIN_SIM:
             return it, f"embedding {sim:.2f}"
     return None, "none"
 
 
+def _sroberta_intent(msg, normalized, is_where, query_vector):
+    keyword, _ = _intent(msg, use_embedding=False)
+    if keyword == "screen" or any(word in normalized for word in ("등록현황", "플레이스")):
+        return "screen", "keyword"
+    menu = T.literal_menu(msg)
+    if keyword is None and menu and any(T._norm(term) == normalized for term in (menu["name"], *menu["keywords"])):
+        return "screen", "keyword"
+    if any(word in normalized for word in ("매뉴얼", "가이드", "가게문닫", "매장문닫", "매장열기전", "영업마감때")):
+        return "manual", "keyword"
+    if keyword == "review" and (any(word in normalized for word in ("매장", "지점", "고객", "손님", "프랜솔")) or T.find_shop(msg)):
+        return keyword, "keyword"
+    if keyword == "qsc" and ("qsc" in normalized or "매장점검" in normalized or T.find_shop(msg)
+                             or ("매장" in normalized and any(word in normalized for word in ("위생점수", "청결점수", "심사점수")))):
+        return keyword, "keyword"
+    if any(word in normalized for word in ("레시피", "렛시피")) or (keyword == "recipe" and any(
+        T._score(msg, [recipe["title"], *recipe["aliases"]]) >= 6 for recipe in T.RECIPES
+    )):
+        return "recipe", "keyword"
+    if is_where:
+        return "screen", "location"
+    if menu and menu.get("search_params") and any(word in normalized for word in T.CREATE_WORDS):
+        return "screen", "create"
+    intent, similarity, scores = E.classify_intent(query_vector)
+    return (intent, f"embedding {similarity:.2f}") if E.passes_gate(scores, "intent") else (None, "clarify")
+
+
 def _rule(msg, brand_id, role=T.DEFAULT_ROLE):
     n = T._norm(msg)
-    is_where = any(w in n for w in ["어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶"])
-    intent, how = _intent(msg)
-    out = _rule_answer(msg, n, is_where, intent, brand_id, role)
+    query_vector = E.encode_query(msg) if E.available() else None
+    if query_vector is not None and E.MODEL_NAME == E.SROBERTA:
+        location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", "확인하고싶", "보내려면")
+        is_where = any(word in n for word in location_words)
+        intent, how = _sroberta_intent(msg, n, is_where, query_vector)
+    else:
+        is_where = any(word in n for word in ("어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶"))
+        intent, how = _intent(msg, query_vector=query_vector, use_embedding=query_vector is not None)
+    if how == "clarify":
+        out = {"answer": "어떤 작업을 원하시는지 조금 더 알려 주세요. 프랜솔에서 조회할 매장, 레시피, 매뉴얼 또는 메뉴 이름을 알려 주시면 찾아볼게요.", "mode": "rule"}
+    else:
+        out = _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector)
     out["intent"] = f"{intent or '-'} ({how})"
-    out["search"] = "embedding" if E.available() else "keyword"
+    out["search"] = "embedding" if query_vector is not None else "keyword"
     out["role"] = role
     return out
 
 
-def _rule_answer(msg, n, is_where, intent, brand_id, role):
+def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     # 1) 리뷰
     if intent == "review":
         d1, d2, label = T.resolve_date_range(msg)
@@ -139,7 +178,7 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role):
     kind = intent if intent in ("recipe", "manual") else "any"
     wants_screen = intent == "screen" or any(w in n for w in T.CREATE_WORDS) or is_where
     if not wants_screen or kind != "any":
-        hits = T.search_docs(msg, kind, brand_id, role=role)
+        hits = T.search_docs(msg, kind, brand_id, role=role, query_vector=query_vector)
         if hits and hits[0].get("private"):
             h = hits[0]
             return {"answer": f"**{h['title']}**은(는) **비공개 {'레시피라' if h['kind'] == 'recipe' else '매뉴얼이라'}** 내용을 안내할 수 없어요.\n"
@@ -163,7 +202,9 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role):
                               + _link("목록 열기", T.path_for(screen, brand_id)), "mode": "rule"}
 
     # 4) 화면 안내
-    screens = T.find_screen(msg, brand_id, role=role)
+    screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector)
+    if isinstance(screens, dict) and screens.get("uncertain"):
+        return {"answer": "어떤 프랜솔 화면을 찾으시나요? 메뉴 이름이나 하려는 작업을 조금 더 구체적으로 알려 주세요.", "mode": "rule"}
     if isinstance(screens, dict):  # 가장 잘 맞는 메뉴가 권한 밖
         d = screens["denied"]
         lines = [f"**{d['name']}**({d['location']}) 메뉴는 **{screens['role']} 계정에서는 볼 수 없어요.**",
@@ -214,6 +255,7 @@ SYSTEM = """너는 프랜차이즈 본사용 SaaS '프랜솔(FranSOL)' PC웹 우
 - 답변은 한국어, 짧게(5~8줄). 핵심 숫자는 **굵게**.
 - 이동 링크는 도구 결과의 path를 그대로 써서 마크다운 링크로 쓴다. 예: [레시피 화면에서 보기](/brand/298/recipe?keyword=...)
   링크는 답변 끝에 1~3개. path를 지어내지 않는다.
+- find_screen 결과에 uncertain이 있으면 찾는 메뉴나 하려는 일을 확인한다.
 - 지침은 관련 매뉴얼(search_docs)이나 화면(find_screen)과 연결되면 링크를 함께 준다."""
 
 

@@ -158,10 +158,12 @@ def find_shop(text):
 # (모델마다 유사도 값의 범위가 달라서 절대값 대신 1등과 중간값 사이 위치를 쓴다.)
 # 최종 점수 = 키워드 점수 + 임베딩 점수. 이름이 정확히 맞으면 키워드(10점)가 이기고,
 # 단어가 달라도 뜻이 가장 가까운 후보는 임베딩 점수로 살아난다.
-def _emb_scores(name, build, query):
+def _emb_scores(name, build, query, query_vector=None):
     if not E.available():
         return {}
-    raw = E.index(name, build).scores(E.encode_query(query))
+    if query_vector is None:
+        query_vector = E.encode_query(query)
+    raw = E.index(name, build).scores(query_vector)
     vals = sorted(raw.values())
     top, mid = vals[-1], vals[len(vals) // 2]
     if top - mid < 1e-6:
@@ -204,10 +206,10 @@ def _menu_texts():
 # ---------------- 도구 1: 매뉴얼·레시피 검색 ----------------
 # 비공개 문서(공개 여부 = 비공개)는 내용을 돌려주지 않는다.
 # 가장 잘 맞는 문서가 비공개면 {"private": True, 제목만}을 1등으로 돌려줘 '비공개 문서'라고 안내하게 한다.
-def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE):
+def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
     hits = []
     if kind in ("any", "recipe"):
-        emb = _emb_scores("recipe", _recipe_texts, query)
+        emb = _emb_scores("recipe", _recipe_texts, query, query_vector)
         for r in RECIPES:
             s = _kw(_score(query, [r["title"], *r["aliases"]]), emb) + emb.get(r["id"], 0)
             if s >= 1.5:
@@ -216,7 +218,7 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE):
                                  "ingredients": r["ingredients"], "steps": r["steps"],
                                  "path": path_for("recipe", brand_id, keyword=r["title"], id=r["id"])}))
     if kind in ("any", "manual"):
-        emb = _emb_scores("manual", _manual_texts, query)
+        emb = _emb_scores("manual", _manual_texts, query, query_vector)
         for m in MANUALS:
             s = _kw(_score(query, [m["title"], *m.get("aliases", []), m["category1"], m["category2"]] + m["body"]), emb) + emb.get(m["id"], 0)
             if s >= 1.5:
@@ -289,10 +291,61 @@ def get_qsc_results(shop=None, brand_id=298):
 CREATE_WORDS = ["만들", "생성", "새로", "추가", "등록"]
 
 
-def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE):
+def literal_menu(query):
+    """메뉴명과 구체적인 키워드가 질문에 직접 들어간 경우 찾는다."""
+    n = _norm(query)
+    matches = []
+    for menu in MENU:
+        name = re.sub(r"^\[\d단계\]\s*", "", menu["name"])
+        names = [_norm(word) for word in (name, *menu["keywords"])]
+        length = max(
+            (len(word) for word in names if word == n or (len(word) >= 3 and not word.isascii() and word in n)),
+            default=0,
+        )
+        title_words = [_norm(word) for word in name.split()]
+        if len(title_words) > 1 and all(word in n for word in title_words):
+            length = max(length, len(_norm(name)))
+        if length:
+            matches.append((length, menu))
+    matches.sort(key=lambda item: -item[0])
+    if matches and (len(matches) == 1 or matches[0][0] > matches[1][0]):
+        return matches[0][1]
+    return None
+
+
+def _menu_result(menu, query, brand_id):
+    params = {}
+    if any(word in query for word in CREATE_WORDS) and menu.get("search_params"):
+        params = {key: "true" for key in menu["search_params"]}
+    return {
+        "name": menu["name"], "location": menu["group"], "desc": menu["desc"],
+        "path": path_for(menu["id"], brand_id, **params), "opens_create_form": bool(params),
+    }
+
+
+def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
     """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다."""
+    if E.MODEL_NAME == E.SROBERTA and E.available():
+        direct = literal_menu(query)
+        if direct is not None:
+            if can_see(direct, role):
+                return [_menu_result(direct, query, brand_id)][:limit]
+            return {
+                "denied": {"name": direct["name"], "location": direct["group"], "desc": direct["desc"]},
+                "role": ROLE_NAMES.get(role, role), "alternatives": [],
+            }
+        if query_vector is None:
+            query_vector = E.encode_query(query)
+        raw = E.index("menu", _menu_texts).scores(query_vector)
+        allowed = {menu["id"]: menu for menu in MENU if can_see(menu, role)}
+        scores = {key: value for key, value in raw.items() if key in allowed}
+        if not E.passes_gate(scores, "menu"):
+            return {"uncertain": True}
+        best = max(scores, key=scores.get)
+        return [_menu_result(allowed[best], query, brand_id)][:limit]
+
     scored = []
-    emb = _emb_scores("menu", _menu_texts, query)
+    emb = _emb_scores("menu", _menu_texts, query, query_vector)
     for m in MENU:
         s = _kw(_score(query, [m["name"], *m["keywords"]]) + 0.5 * _score(query, [m["desc"]]), emb) + emb.get(m["id"], 0)
         if s > 1.5:
@@ -303,15 +356,7 @@ def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE):
         m = scored[0][1]
         denied = {"name": m["name"], "location": m["group"], "desc": m["desc"]}
     allowed = [(sc, m) for sc, m in scored if can_see(m, role)]
-    wants_create = any(w in query for w in CREATE_WORDS)
-    out = []
-    for _, m in allowed[:limit]:
-        params = {}
-        if wants_create and m.get("search_params"):
-            params = {k: "true" for k in m["search_params"]}
-        out.append({"name": m["name"], "location": m["group"], "desc": m["desc"],
-                    "path": path_for(m["id"], brand_id, **params),
-                    "opens_create_form": bool(params)})
+    out = [_menu_result(m, query, brand_id) for _, m in allowed[:limit]]
     if denied:
         return {"denied": denied, "role": ROLE_NAMES.get(role, role), "alternatives": out}
     return out

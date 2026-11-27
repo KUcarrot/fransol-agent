@@ -32,8 +32,9 @@ def chat(body: ChatIn):
 
 @app.get("/api/info")
 def info():
+    search = "embedding" if E.available() else "keyword"
     return {"mode": agent.MODE, "model": agent.MODEL if agent.MODE == "claude" else None, "today": T.TODAY.isoformat(),
-            "search": "embedding" if E.available() else "keyword",
+            "search": search, "embedding_model": E.MODEL_NAME if search == "embedding" else None,
             "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE]}
 
 
