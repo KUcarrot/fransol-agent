@@ -7,7 +7,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const $ = s => document.querySelector(s);
 
 async function load() {
-  for (const k of ["menu", "recipes", "manuals", "reviews", "qsc"]) D[k] = await (await fetch(`/api/data/${k}`)).json();
+  for (const k of ["menu", "recipes", "manuals", "reviews", "qsc", "shops"]) D[k] = await (await fetch(`/api/data/${k}`)).json();
   D.menu = D.menu.filter(m => (m.roles || ["master"]).includes(ROLE));   // 권한 있는 메뉴만
   renderSide();
   window.addEventListener("hashchange", route);
@@ -16,9 +16,9 @@ async function load() {
 }
 
 function parse() {
-  const h = decodeURIComponent(location.hash.slice(1) || "/");
+  const h = location.hash.slice(1) || "/";
   const [path, qs] = h.split("?");
-  return { path: path.replace(/\/$/, ""), q: Object.fromEntries(new URLSearchParams(qs || "")) };
+  return { path: decodeURIComponent(path).replace(/\/$/, ""), q: Object.fromEntries(new URLSearchParams(qs || "")) };
 }
 const menuOf = path => D.menu.find(m => m.path.replace("{brandId}", BRAND).replace(/\/$/, "") === path);
 
@@ -96,23 +96,44 @@ const PAGES = {
   review_by_shop(m, q) {
     const dates = D.reviews.map(r => r.date).sort();
     const start = q.start || dates[dates.length - 1], end = q.end || start;
-    const rows = D.reviews.filter(r => r.date >= start && r.date <= end);
-    const by = {};
+    const shops = q.shops == null ? null : new Set(q.shops.split(","));
+    const scope = new URLSearchParams();
+    for (const key of ["region", "shops"]) if (q[key] != null) scope.set(key, q[key]);
+    const scopeSuffix = scope.toString() ? `&${scope}` : "";
+    const rows = D.reviews.filter(r => r.date >= start && r.date <= end
+      && (q.region == null || r.region === q.region)
+      && (shops == null || shops.has(r.shop)));
+    const by = Object.create(null);
     for (const r of rows) (by[r.shop] ||= []).push(r);
-    const rank = Object.entries(by).map(([s, rs]) => ({ s, n: rs.length, avg: rs.reduce((a, r) => a + r.rating, 0) / rs.length, neg: rs.filter(r => r.sentiment === "부정").length, ai: rs.reduce((a, r) => a + r.ai_score, 0) / rs.length }))
-      .sort((a, b) => a.avg - b.avg);
-    let html = head(m, deepHint(q)) + `<div class="filters"><input type="date" value="${start}" id="d1"><input type="date" value="${end}" id="d2">
-      <button onclick="location.hash='#/brand/${BRAND}/review-analysis?start='+d1.value+'&end='+d2.value">조회</button></div>
-      <table><tr><th>순위</th><th>매장</th><th>리뷰</th><th>평균 별점</th><th>AI 스코어</th><th>부정 리뷰</th></tr>`;
-    rank.forEach((r, i) => html += `<tr class="click ${r.s === q.shop ? "sel" : ""}" onclick="location.hash='#/brand/${BRAND}/review-analysis?start=${start}&end=${end}&shop=${encodeURIComponent(r.s)}'">
-      <td>${i + 1}</td><td><b>${r.s}</b></td><td>${r.n}</td><td>★ ${r.avg.toFixed(2)}</td><td>${Math.round(r.ai)}</td>
-      <td>${r.neg ? `<span class="badge ${r.neg / r.n > .5 ? "red" : "amber"}">${r.neg}건</span>` : "-"}</td></tr>`);
+    const rank = Object.entries(by).map(([s, rs]) => {
+      const ratings = rs.filter(r => r.rating != null).map(r => r.rating);
+      return {
+        s, n: rs.length, rated: ratings.length,
+        avg: ratings.length ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length : null,
+        neg: rs.filter(r => r.sentiment === "부정").length,
+        ai: rs.reduce((sum, r) => sum + r.ai_score, 0) / rs.length,
+      };
+    }).sort((a, b) => Number(a.avg === null) - Number(b.avg === null)
+      || (a.avg ?? a.ai) - (b.avg ?? b.ai) || b.neg - a.neg);
+    let html = head(m, deepHint(q)) + `<div class="filters"><input type="date" value="${esc(start)}" id="d1"><input type="date" value="${esc(end)}" id="d2">
+      <button onclick="location.hash='#/brand/${BRAND}/review-analysis?start='+d1.value+'&end='+d2.value+'${esc(scopeSuffix)}'">조회</button></div>
+      <table><tr><th>순위</th><th>매장</th><th>리뷰</th><th>평균 별점</th><th>AI 스코어 (5점)</th><th>부정 리뷰</th></tr>`;
+    rank.forEach((r, i) => {
+      const params = new URLSearchParams(scope);
+      params.set("start", start);
+      params.set("end", end);
+      params.set("shop", r.s);
+      html += `<tr class="click ${r.s === q.shop ? "sel" : ""}" onclick="location.hash='#/brand/${BRAND}/review-analysis?${esc(params.toString())}'">
+      <td>${i + 1}</td><td><b>${esc(r.s)}</b></td><td>${r.n}</td><td>${r.avg === null ? "—" : `★ ${r.avg.toFixed(2)} (${r.rated}건)`}</td><td>${r.ai.toFixed(2)}</td>
+      <td>${r.neg ? `<span class="badge ${r.neg / r.n > .5 ? "red" : "amber"}">${r.neg}건</span>` : "-"}</td></tr>`;
+    });
     html += `</table>`;
-    if (q.shop && by[q.shop]) html += `<div class="detail"><h3>${esc(q.shop)} 리뷰 (${start}${end !== start ? " ~ " + end : ""})</h3><table>
-      <tr><th>방문 일시</th><th>플랫폼</th><th>감정</th><th>AI 스코어</th><th>별점</th><th>리뷰 카테고리</th><th>리뷰 키워드</th><th>리뷰 원문</th><th>답글</th><th>주문 방식</th><th>대기</th></tr>
+    if (!rank.length) html += `<div class="empty">조회 조건에 맞는 리뷰가 없어요.</div>`;
+    if (q.shop && by[q.shop]) html += `<div class="detail"><h3>${esc(q.shop)} 리뷰 (${esc(start)}${end !== start ? " ~ " + esc(end) : ""})</h3><table>
+      <tr><th>방문일</th><th>플랫폼</th><th>감정</th><th>AI 스코어 (5점)</th><th>별점</th><th>리뷰 카테고리</th><th>리뷰 키워드</th><th>리뷰 원문</th><th>답글</th><th>주문 방식</th><th>대기</th></tr>
       ${by[q.shop].sort((a, b) => a.ai_score - b.ai_score).map(r => `<tr><td>${r.visited_at}</td><td>${r.platform}</td>
-      <td>${r.sentiment === "부정" ? '<span class="badge red">부정</span>' : r.sentiment}</td><td>${r.ai_score}</td><td>${"★".repeat(r.rating)}</td>
-      <td>${r.category}</td><td>${esc(r.review_keywords.join(", "))}</td><td>${esc(r.text)}</td><td>${yn(r.has_reply)}</td><td>${r.order_type}</td><td>${esc(r.wait)}</td></tr>`).join("")}</table></div>`;
+      <td>${r.sentiment === "부정" ? '<span class="badge red">부정</span>' : r.sentiment}</td><td>${r.ai_score}</td><td>${r.rating == null ? "—" : `★ ${r.rating}`}</td>
+      <td>${esc(r.category || "—")}</td><td>${esc(r.review_keywords.join(", ") || "—")}</td><td>${esc(r.text)}</td><td>${r.has_reply == null ? "—" : yn(r.has_reply)}</td><td>${esc(r.order_type ?? "—")}</td><td>${esc(r.wait ?? "—")}</td></tr>`).join("")}</table></div>`;
     return html;
   },
   qsc_dashboard(m, q) {
@@ -129,6 +150,7 @@ const PAGES = {
     const shop = q.shop || shops[0];
     const list = D.qsc.filter(x => x.shop === shop).sort((a, b) => b.date.localeCompare(a.date));
     const r = list[0];
+    if (!r) return head(m, deepHint(q)) + `<div class="empty">해당 매장의 QSC 점검 기록이 없어요.</div>`;
     return head(m, deepHint(q)) + `<div class="filters"><select onchange="location.hash='#/brand/${BRAND}/qsc/report/detail?shop='+encodeURIComponent(this.value)">
       ${shops.map(s => `<option ${s === shop ? "selected" : ""}>${s}</option>`).join("")}</select></div>
       <div class="detail"><h3>${shop} · ${r.date} · ${r.inspector} · 총점 ${r.total}점</h3><table><tr><th>영역</th><th>항목</th><th>점수</th><th>비고</th></tr>
@@ -138,7 +160,7 @@ const PAGES = {
     const yest = D.reviews.map(r => r.date).sort().pop();
     const neg = D.reviews.filter(r => r.date === yest && r.sentiment === "부정").length;
     return head(m) + `<div class="hint">오른쪽 아래 파란 버튼을 눌러 AI 도우미에게 물어보세요.</div>
-      <table><tr><th>지표</th><th>값</th></tr><tr><td>매장 수</td><td>12</td></tr><tr><td>어제 부정 리뷰</td><td>${neg}건</td></tr>
+      <table><tr><th>지표</th><th>값</th></tr><tr><td>매장 수</td><td>${D.shops.length}</td></tr><tr><td>어제 부정 리뷰</td><td>${neg}건</td></tr>
       <tr><td>등록 레시피</td><td>${D.recipes.length}개</td></tr><tr><td>등록 매뉴얼</td><td>${D.manuals.length}개</td></tr></table>`;
   },
 };

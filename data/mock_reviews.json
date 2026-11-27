@@ -4100,5 +4100,100 @@
       "시럽"
     ],
     "content": "바닐라라떼 시럽맛 많이 안나고 고소해요. 평소엔 아아만 마시는데 요건 또 먹을 듯 :)"
+  },
+  {
+    "review_id": "REV201",
+    "store_id": "ST101",
+    "visited_at": "2026-11-25",
+    "platform": "naver",
+    "sentiment": "positive",
+    "ai_score": 4.4,
+    "rating": null,
+    "categories": [
+      "음식"
+    ],
+    "selected_keywords": [
+      "음료 맛"
+    ],
+    "review_keywords": [
+      "아메리카노"
+    ],
+    "content": "아메리카노 끝맛이 깔끔해서 점심 먹고 한 잔 하기 좋았어요."
+  },
+  {
+    "review_id": "REV202",
+    "store_id": "ST101",
+    "visited_at": "2026-11-25",
+    "platform": "kakao",
+    "sentiment": "negative",
+    "ai_score": 2.3,
+    "rating": 2.0,
+    "categories": [
+      "대기"
+    ],
+    "selected_keywords": [
+      "음료 제공 속도"
+    ],
+    "review_keywords": [
+      "18분"
+    ],
+    "content": "포장 주문 한 잔 받기까지 18분 기다렸어요."
+  },
+  {
+    "review_id": "REV203",
+    "store_id": "ST101",
+    "visited_at": "2026-11-24",
+    "platform": "naver",
+    "sentiment": "positive",
+    "ai_score": 4.6,
+    "rating": null,
+    "categories": [
+      "서비스"
+    ],
+    "selected_keywords": [
+      "직원 응대"
+    ],
+    "review_keywords": [
+      "디카페인"
+    ],
+    "content": "디카페인 메뉴 차이를 직원분이 알아듣기 쉽게 설명해 주셨어요."
+  },
+  {
+    "review_id": "REV204",
+    "store_id": "ST102",
+    "visited_at": "2026-11-25",
+    "platform": "kakao",
+    "sentiment": "positive",
+    "ai_score": 4.7,
+    "rating": 5.0,
+    "categories": [
+      "분위기"
+    ],
+    "selected_keywords": [
+      "좌석 환경"
+    ],
+    "review_keywords": [
+      "창가"
+    ],
+    "content": "창가 자리가 밝고 의자가 편해서 친구랑 이야기하기 좋았어요."
+  },
+  {
+    "review_id": "REV205",
+    "store_id": "ST102",
+    "visited_at": "2026-11-24",
+    "platform": "naver",
+    "sentiment": "negative",
+    "ai_score": 2.1,
+    "rating": null,
+    "categories": [
+      "청결"
+    ],
+    "selected_keywords": [
+      "매장 청결"
+    ],
+    "review_keywords": [
+      "테이블"
+    ],
+    "content": "앉으려던 테이블에 끈적한 자국이 남아 있어서 다른 자리로 옮겼어요."
   }
 ]

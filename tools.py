@@ -32,35 +32,41 @@ def can_see(menu, role):
 def menu_by_id(menu_id):
     return next(x for x in MENU if x["id"] == menu_id)
 RECIPES, MANUALS = _load("recipes"), _load("manuals")
-REVIEWS, QSC, SHOPS = _load("reviews"), _load("qsc"), _load("shops")
-MOCK_REVIEWS = _load("mock_reviews")  # 팀원 제작 가상 리뷰 (store_id 형식)
+QSC, SHOPS = _load("qsc"), _load("shops")
 SHOP_NAMES = [s["name"] for s in SHOPS]
-
-# store_id(ST001) ↔ 매장 이름 매핑
-# 근거: shops.json에 id 필드(1~12)가 있어 ST번호와 id가 동일 체계로 보이지만,
-# 데이터에 직접 대조할 수 없어 '가정' 상태. STORE_ID_MAP_CONFIRMED로 상태 표시.
-# → 지은님(데이터 제작자) 확인 후 확정. 확정 전에도 동작은 하되, 매핑 근거를 답변·문서에 '가정'으로 표기.
-STORE_ID_MAP = {f"ST{s['id']:03d}": s["name"] for s in SHOPS}
-STORE_ID_MAP_CONFIRMED = False
+REVIEW_REGIONS = tuple(dict.fromkeys(s["region"] for s in SHOPS if s.get("region")))
 
 
-def _mock_to_row(r):
-    """mock_reviews 형식 → 도구 내부 리뷰 형식 변환.
-    - rating null은 임의 보정하지 않음: rating=None 유지 + rating_missing 표시.
-      평균 별점 계산은 실제 별점이 있는 리뷰만 사용 (get_review_stats).
-    """
-    rating = r.get("rating")
-    return {"id": r["review_id"], "date": r["visited_at"], "shop": STORE_ID_MAP.get(r["store_id"], r["store_id"]),
-            "platform": {"naver": "네이버", "kakao": "카카오맵", "google": "구글"}.get(r["platform"], r["platform"]),
-            "sentiment": "긍정" if r["sentiment"] == "positive" else "부정",
-            "ai_score": round(r["ai_score"] * 20),  # 1~5점 → 0~100 스코어 변환
-            "rating": rating, "rating_missing": rating is None,
-            "category": (r.get("categories") or ["기타"])[0],
-            "selected_keywords": r.get("selected_keywords", []),
-            "text": r.get("content", ""), "has_reply": False}
+def _load_reviews():
+    # 가상 매장 목록의 숫자 ID를 리뷰의 ST 표기로 변환한다.
+    shops_by_id = {f"ST{shop['id']:03d}": shop for shop in SHOPS}
+    platforms = {"naver": "네이버", "kakao": "카카오맵", "google": "구글"}
+    sentiments = {"positive": "긍정", "neutral": "중립", "negative": "부정"}
+    rows = []
+    for review in _load("mock_reviews"):
+        shop = shops_by_id.get(review["store_id"], {})
+        categories = review.get("categories") or ["기타"]
+        rating = review.get("rating")
+        rows.append({
+            **review,
+            "id": int(review["review_id"].removeprefix("REV")),
+            "shop": shop.get("name", review["store_id"]),
+            "region": shop.get("region"),
+            "date": review["visited_at"][:10],
+            "platform": platforms.get(review["platform"], review["platform"]),
+            "sentiment": sentiments.get(review["sentiment"], review["sentiment"]),
+            "categories": categories,
+            "category": ", ".join(categories),
+            "review_keywords": review.get("review_keywords") or [],
+            "text": review.get("content", ""),
+            "rating": rating,
+            "rating_missing": rating is None,
+            "has_reply": review.get("has_reply"),
+        })
+    return rows
 
 
-MOCK_ROWS = [_mock_to_row(r) for r in MOCK_REVIEWS]
+REVIEWS = _load_reviews()
 
 STOP = ["레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는", "만들어", "법", "방법",
         "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "요", "?", "!"]
@@ -141,16 +147,55 @@ def resolve_date_range(text):
     return TODAY - timedelta(days=7), TODAY, "최근 7일"
 
 
+SHOP_TERMS = {_norm(name): name for name in SHOP_NAMES}
+for _name in SHOP_NAMES:
+    if _name.endswith("점") and len(_name) > 3:
+        SHOP_TERMS.setdefault(_norm(_name[:-1]), _name)
+SHOP_PATTERN = re.compile("|".join(re.escape(term) for term in sorted(SHOP_TERMS, key=len, reverse=True)))
+REGION_ALIASES = {
+    **{region: region for region in REVIEW_REGIONS},
+    **{region: region for region in ("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "제주")},
+    "충남": "충남", "충청남도": "충남", "충북": "충북", "충청북도": "충북",
+    "전남": "전남", "전라남도": "전남", "전북": "전북", "전라북도": "전북", "전북특별자치도": "전북",
+    "경남": "경남", "경상남도": "경남", "경북": "경북", "경상북도": "경북",
+}
+REGION_LABELS = "|".join(re.escape(label) for label in sorted(REGION_ALIASES, key=len, reverse=True))
+REGION_CONTEXT = r"(?:매장|지점|가맹점|리뷰|후기|별점|평점|평판)"
+REGION_SUFFIX = r"(?:특별자치도|특별자치시|특별시|광역시|시|도)?"
+REGION_PATTERN = re.compile(
+    rf"({REGION_LABELS}){REGION_SUFFIX}"
+    rf"(?=(?:지역|권역|에있는|에서|의)?{REGION_CONTEXT}|(?:과|와|이랑|랑|및|또는|[·/,])(?:{REGION_LABELS}))"
+)
+
+
+def find_shops(text):
+    matches = SHOP_PATTERN.finditer(_norm(text or ""))
+    return list(dict.fromkeys(SHOP_TERMS[match.group()] for match in matches))
+
+
 def find_shop(text):
-    t = _norm(text or "")
-    for name in SHOP_NAMES:
-        if _norm(name) in t or _norm(name[:-1]) in t:
-            return name
-    # 접두사 매칭: "부산 매장" → 부산서면점 등 앞 2글자 이상 겹치는 유일한 매장
-    hits = [name for name in SHOP_NAMES if len(name) >= 3 and _norm(name)[:2] in t and _norm(name)[:2] not in ("가맹", "직영")]
-    if len(hits) == 1:
-        return hits[0]
-    return None
+    matches = find_shops(text)
+    if matches:
+        return matches[0]
+    # QSC 질문은 기존의 유일한 부분명 검색도 지원한다.
+    normalized = _norm(text or "")
+    prefixes = [name for name in SHOP_NAMES if _norm(name)[:2] in normalized and _norm(name)[:2] not in ("가맹", "직영")]
+    return prefixes[0] if len(prefixes) == 1 else None
+
+
+def find_review_regions(text):
+    regions = list(dict.fromkeys(REGION_ALIASES[m.group(1)] for m in REGION_PATTERN.finditer(_norm(text or ""))))
+    if regions:
+        return regions
+    return re.findall(rf"(?<![가-힣])([가-힣]{{2,8}})\s*(?:지역|권역)\s*{REGION_CONTEXT}", text or "")
+
+
+def unrecognized_review_shop(text):
+    candidates = re.findall(
+        r"(?<![가-힣])([가-힣]{2,}점)(?:의|에서)?\s*(?=매장|지점|리뷰|후기|별점|평점)",
+        text,
+    )
+    return next((candidate for candidate in candidates if not find_shops(candidate)), None)
 
 
 # ---------------- 임베딩 점수 (뜻이 비슷한지) ----------------
@@ -238,31 +283,45 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
 
 
 # ---------------- 도구 2: 리뷰 집계 ----------------
-def get_review_stats(date_from, date_to, shop=None, brand_id=298, use_mock=True):
-    """가상 리뷰(mock_reviews, 200건) 기준 집계. use_mock=False면 구 gen_data 리뷰 사용."""
-    source = MOCK_ROWS if use_mock else REVIEWS
-    rows = [r for r in source if date_from <= r["date"] <= date_to and (not shop or r["shop"] == shop)]
+def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None):
+    targets = None
+    if shop or shops is not None:
+        targets = list(dict.fromkeys(([shop] if shop else []) + (shops or [])))
+    scope = {"region": region, "shops": (",".join(targets) or ",") if targets is not None else None}
+    rows = [
+        r for r in REVIEWS
+        if date_from <= r["date"] <= date_to
+        and (region is None or region == r["region"])
+        and (targets is None or r["shop"] in targets)
+    ]
     by_shop = defaultdict(list)
     for r in rows:
         by_shop[r["shop"]].append(r)
     ranking = []
     for s, rs in by_shop.items():
         neg = [r for r in rs if r["sentiment"] == "부정"]
-        # 평균 별점: 실제 별점이 있는 리뷰만 사용 (null 임의 보정 금지)
-        rated = [r for r in rs if r["rating"] is not None]
-        avg_rating = round(sum(r["rating"] for r in rated) / len(rated), 2) if rated else None
-        ranking.append({"shop": s, "reviews": len(rs), "avg_rating": avg_rating,
-                        "rated_count": len(rated), "rating_missing": len(rs) - len(rated),
-                        "avg_ai_score": round(sum(r["ai_score"] for r in rs) / len(rs)),
-                        "negative": len(neg), "top_issues": [t for t, _ in Counter(r["category"] for r in neg).most_common(2)],
-                        "issue_counts": dict(Counter(r["category"] for r in neg).most_common(3)),
-                        "unanswered_negative": sum(1 for r in neg if not r["has_reply"]),
-                        "sample_negative": [r["text"] for r in neg[:3]],
-                        "path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, shop=s)})
-    # 별점 미제공 매장은 목록 맨 뒤로, 동순위는 부정 많은 순
-    ranking.sort(key=lambda x: ((x["avg_rating"] is None, x["avg_rating"] if x["avg_rating"] is not None else 0), -x["negative"]))
+        ratings = [r["rating"] for r in rs if r["rating"] is not None]
+        issues = Counter(category for r in neg for category in r["categories"]).most_common(3)
+        reply_statuses = [r["has_reply"] for r in neg if r["has_reply"] is not None]
+        ranking.append({
+            "shop": s, "store_id": rs[0]["store_id"], "reviews": len(rs),
+            "rated_count": len(ratings), "rating_missing": len(rs) - len(ratings),
+            "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+            "avg_ai_score": round(sum(r["ai_score"] for r in rs) / len(rs), 2),
+            "negative": len(neg), "top_issues": [category for category, _ in issues[:2]],
+            "issue_counts": dict(issues),
+            "unanswered_negative": reply_statuses.count(False) if reply_statuses else None,
+            "sample_negative": [r["text"] for r in neg[:3]],
+            "path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, shop=s, **scope),
+        })
+    ranking.sort(key=lambda r: (
+        r["avg_rating"] is None,
+        r["avg_rating"] if r["avg_rating"] is not None else r["avg_ai_score"],
+        -r["negative"],
+    ))
     return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
-            "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to)}
+            "filters": {"region": region, "shops": targets},
+            "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, **scope)}
 
 
 # ---------------- 도구 3: QSC 결과 ----------------
@@ -273,7 +332,7 @@ def get_qsc_results(shop=None, brand_id=298):
     latest = {}
     for q in sorted(QSC, key=lambda x: x["date"]):
         latest[q["shop"]] = q
-    rows = [latest[shop]] if shop and shop in latest else list(latest.values())
+    rows = [latest[shop]] if shop in latest else [] if shop else list(latest.values())
     out = []
     for q in sorted(rows, key=lambda x: x["total"]):
         prev = [p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]]

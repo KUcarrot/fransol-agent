@@ -1,0 +1,149 @@
+[
+  {
+    "id": "SCOPE001",
+    "query": "홍대점 리뷰",
+    "expected_region": null,
+    "expected_store_ids": [
+      "ST101"
+    ],
+    "expected_reviews": 3
+  },
+  {
+    "id": "SCOPE002",
+    "query": "신촌점 리뷰",
+    "expected_region": null,
+    "expected_store_ids": [
+      "ST102"
+    ],
+    "expected_reviews": 2
+  },
+  {
+    "id": "SCOPE003",
+    "query": "홍대입구점 리뷰",
+    "expected_region": null,
+    "expected_store_ids": [
+      "ST002"
+    ],
+    "expected_reviews": 8
+  },
+  {
+    "id": "SCOPE004",
+    "query": "홍대점과 신촌점 리뷰 비교",
+    "expected_region": null,
+    "expected_store_ids": [
+      "ST101",
+      "ST102"
+    ],
+    "expected_reviews": 5
+  },
+  {
+    "id": "SCOPE005",
+    "query": "서울 매장 리뷰",
+    "expected_region": "서울",
+    "expected_store_ids": [
+      "ST001",
+      "ST002",
+      "ST003",
+      "ST004",
+      "ST101",
+      "ST102"
+    ],
+    "expected_reviews": 31
+  },
+  {
+    "id": "SCOPE006",
+    "query": "부산 매장 리뷰",
+    "expected_region": "부산",
+    "expected_store_ids": [
+      "ST007"
+    ],
+    "expected_reviews": 10
+  },
+  {
+    "id": "SCOPE007",
+    "query": "전체 매장 리뷰",
+    "expected_region": null,
+    "expected_store_ids": [
+      "ST001",
+      "ST002",
+      "ST003",
+      "ST004",
+      "ST005",
+      "ST006",
+      "ST007",
+      "ST008",
+      "ST009",
+      "ST010",
+      "ST011",
+      "ST012",
+      "ST101",
+      "ST102"
+    ],
+    "expected_reviews": 78
+  },
+  {
+    "id": "SCOPE008",
+    "query": "서울과 부산 매장 리뷰",
+    "expected_clarification": "어느 지역의 리뷰를 조회할까요?"
+  },
+  {
+    "id": "SCOPE009",
+    "query": "제주공항점 매장 리뷰",
+    "expected_clarification": "매장 목록에서 찾을 수 없어요"
+  },
+  {
+    "id": "SCOPE010",
+    "query": "제주 지역 매장 리뷰",
+    "expected_clarification": "지역에 등록된 매장을 찾을 수 없어요"
+  },
+  {
+    "id": "SCOPE011",
+    "query": "경기도 매장 리뷰",
+    "expected_region": "경기",
+    "expected_store_ids": ["ST005", "ST006", "ST012"],
+    "expected_reviews": 17
+  },
+  {
+    "id": "SCOPE012",
+    "query": "대구광역시 매장 리뷰",
+    "expected_region": "대구",
+    "expected_store_ids": ["ST008"],
+    "expected_reviews": 5
+  },
+  {
+    "id": "SCOPE013",
+    "query": "인천에 있는 매장 리뷰",
+    "expected_region": "인천",
+    "expected_store_ids": ["ST009"],
+    "expected_reviews": 5
+  },
+  {
+    "id": "SCOPE014",
+    "query": "광주광역시 매장 후기",
+    "expected_region": "광주",
+    "expected_store_ids": ["ST010"],
+    "expected_reviews": 4
+  },
+  {
+    "id": "SCOPE015",
+    "query": "대전 지역 매장 리뷰",
+    "expected_region": "대전",
+    "expected_store_ids": ["ST011"],
+    "expected_reviews": 6
+  },
+  {
+    "id": "SCOPE016",
+    "query": "제주 매장 리뷰",
+    "expected_clarification": "지역에 등록된 매장을 찾을 수 없어요"
+  },
+  {
+    "id": "SCOPE017",
+    "query": "울산 매장 리뷰",
+    "expected_clarification": "지역에 등록된 매장을 찾을 수 없어요"
+  },
+  {
+    "id": "SCOPE018",
+    "query": "충청남도 매장 리뷰",
+    "expected_clarification": "지역에 등록된 매장을 찾을 수 없어요"
+  }
+]

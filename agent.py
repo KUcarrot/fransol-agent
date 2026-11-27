@@ -32,8 +32,8 @@ def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
 # =====================================================================
 REVIEW_GUIDE = {
     "대기": ("피크 시간 인력 배치를 점검하고, 대기 안내 문구를 사용하도록 안내하세요.", "배달·포장 매뉴얼"),
-    "위생": ("즉시 매장 청결 점검을 요청하고, QSC 청결 항목 재점검을 권장합니다.", "위생 관리 매뉴얼"),
-    "맛": ("레시피 계량 준수 여부를 확인하세요.", "에스프레소 머신 청소"),
+    "청결": ("즉시 매장 청결 점검을 요청하고, QSC 청결 항목 재점검을 권장합니다.", "위생 관리 매뉴얼"),
+    "음식": ("레시피 계량 준수 여부를 확인하세요.", "에스프레소 머신 청소"),
     "서비스": ("응대 교육 재이수를 요청하세요.", "고객 클레임 응대"),
     "포장": ("포장 절차 준수 여부를 확인하세요.", "배달·포장 매뉴얼"),
 }
@@ -54,14 +54,20 @@ INTENT_MIN_SIM = 0.5  # 임베딩 질문 유형 판단의 최소 유사도
 def _intent(msg, *, query_vector=None, use_embedding=True):
     """질문 유형: 키워드가 있으면 키워드로, 없으면 임베딩(뜻이 가까운 예시 문장)으로 판단."""
     n = T._norm(msg)
-    if any(w in n for w in ["리뷰", "별점", "평점", "평판", "후기", "악플", "불만", "칭찬", "반응", "별 하나", "1점", "화났"]):
+    if any(w in n for w in ("등록현황", "플레이스")):
+        return "screen", "keyword"
+    if "매뉴얼" in n or "가이드" in n:
+        return "manual", "keyword"
+    if "레시피" in n or "렛시피" in n:
+        return "recipe", "keyword"
+    direct_review = any(w in n for w in ("리뷰", "별점", "평점", "평판", "후기", "악플"))
+    review_context = any(w in n for w in ("매장", "지점", "고객", "손님")) or bool(T.find_shops(msg))
+    if direct_review or (review_context and any(w in n for w in ("불만", "칭찬", "반응", "별하나", "1점", "화났"))):
         return "review", "keyword"
     if any(w in n for w in ["qsc", "점검", "심사", "청결점수", "위생점수"]):
         return "qsc", "keyword"
-    if "레시피" in n or "만드는" in n or "만들어" in n:
+    if "만드는" in n or "만들어" in n:
         return "recipe", "keyword"
-    if "매뉴얼" in n or "가이드" in n:
-        return "manual", "keyword"
     if E.available():
         if not use_embedding:
             return None, "none"
@@ -123,26 +129,45 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     # 1) 리뷰
     if intent == "review":
         d1, d2, label = T.resolve_date_range(msg)
-        shop = T.find_shop(msg)
-        st = T.get_review_stats(str(d1), str(d2), shop, brand_id)
-        if not st["worst_first"]:
-            return {"answer": f"{label}에 등록된 리뷰가 없어요.\n\n" + _link("리뷰 화면 열기", st["screen_path"]), "mode": "rule"}
-        lines = [f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준" + (f" · {shop}" if shop else ", 평점 낮은 매장 순이에요.")]
-        for i, r in enumerate(st["worst_first"][:3], 1):
-            issue = ", ".join(f"{k} {v}건" for k, v in r["issue_counts"].items()) or "특이사항 없음"
-            rating_txt = f"평균 ★{r['avg_rating']}" if r['avg_rating'] is not None else "별점 미제공"
-            missing_note = f" · 별점 누락 {r['rating_missing']}건" if r.get("rating_missing") else ""
-            lines.append(f"{i}. **{r['shop']}** {rating_txt} · AI 스코어 {r['avg_ai_score']} · 부정 {r['negative']}/{r['reviews']}건{missing_note}"
+        unknown = T.unrecognized_review_shop(msg)
+        if unknown:
+            return {"answer": f"**{unknown}**은(는) 매장 목록에서 찾을 수 없어요. 조회할 매장명을 확인해 주세요.", "mode": "rule"}
+        shops = T.find_shops(msg)
+        regions = T.find_review_regions(msg)
+        if len(regions) > 1:
+            return {"answer": f"**{' 또는 '.join(regions)}** 중 어느 지역의 리뷰를 조회할까요?", "mode": "rule"}
+        region = next(iter(regions), None)
+        if region and region not in T.REVIEW_REGIONS:
+            return {"answer": f"**{region}** 지역에 등록된 매장을 찾을 수 없어요. 조회할 지역이나 매장명을 확인해 주세요.", "mode": "rule"}
+        st = T.get_review_stats(str(d1), str(d2), brand_id=brand_id, region=region, shops=shops or None)
+        ranking = st["worst_first"]
+        scope = " · ".join(filter(None, (f"{region} 매장" if region else "", ", ".join(shops))))
+        if not ranking:
+            prefix = f"**{scope}**의 " if scope else ""
+            return {"answer": f"{prefix}{label}에 등록된 리뷰가 없어요.\n\n" + _link("리뷰 화면 열기", st["screen_path"]), "mode": "rule"}
+        order = "별점이 있는 매장부터 평균 별점이 낮은 순이에요."
+        if ranking[0]["avg_rating"] is None:
+            order = "평균 AI 스코어가 낮은 매장 순이에요."
+        lines = [f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준" + (f" · {scope}" if scope else f", {order}")]
+        shown = ranking if shops else ranking[:3]
+        for i, r in enumerate(shown, 1):
+            rating = (f"평균 ★{r['avg_rating']} ({r['rated_count']}건)"
+                      if r["avg_rating"] is not None else "별점 미등록")
+            missing = f" · 별점 누락 {r['rating_missing']}건" if r["rating_missing"] else ""
+            lines.append(f"{i}. **{r['shop']}** {rating} · AI 스코어 {r['avg_ai_score']}/5 · 부정 {r['negative']}/{r['reviews']}건"
+                         + missing
                          + (f" (답글 미작성 {r['unanswered_negative']})" if r["unanswered_negative"] else ""))
-            lines.append(f"   - 불만 카테고리: {issue}")
+            if r["issue_counts"]:
+                issues = ", ".join(f"{k} {v}건" for k, v in r["issue_counts"].items())
+                lines.append(f"   - 부정 리뷰에 언급된 주제: {issues}")
             if r["sample_negative"]:
                 lines.append(f"   - \"{r['sample_negative'][0]}\"")
-        worst = st["worst_first"][0]
-        worst_rating = worst["avg_rating"] if worst["avg_rating"] is not None else 99
-        if worst["top_issues"] and worst_rating < 3.5:
-            g, manual = REVIEW_GUIDE.get(worst["top_issues"][0], ("", None))
-            lines.append(f"\n**지침** · {worst['shop']}: {g}")
-            if manual:
+        worst = ranking[0]
+        if worst["top_issues"] and worst["avg_rating"] is not None and worst["avg_rating"] < 3.5:
+            guide = REVIEW_GUIDE.get(worst["top_issues"][0])
+            if guide:
+                advice, manual = guide
+                lines.append(f"\n**확인할 항목** · {worst['shop']}: {advice}")
                 lines.append(_link(f"{manual} 보기", _manual_path(manual, brand_id)))
         lines.append(_link(f"{worst['shop']} 리뷰 보기", worst["path"]))
         lines.append(_link("지점별 리뷰현황 열기", st["screen_path"]))
@@ -152,6 +177,8 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     if intent == "qsc" and not any(w in n for w in T.CREATE_WORDS) and not is_where:
         shop = T.find_shop(msg)
         res = T.get_qsc_results(shop, brand_id)["results_lowest_first"]
+        if not res:
+            return {"answer": f"**{shop or '전체 매장'}**의 QSC 점검 기록이 없어요.", "mode": "rule"}
         if shop:
             r = res[0]
             diff = f" (지난 점검 {r['previous_total']}점 → {r['total'] - r['previous_total']:+d})" if r["previous_total"] else ""
@@ -232,10 +259,12 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "query": {"type": "string", "description": "검색어. 예: 아이스 아메리카노, 위생 관리"},
          "kind": {"type": "string", "enum": ["any", "recipe", "manual"]}}, "required": ["query", "kind"], "additionalProperties": False}},
-    {"name": "get_review_stats", "description": "기간(및 선택한 매장)의 네이버·카카오맵·구글 리뷰를 매장별로 집계한다. 평점 낮은 매장 순으로 평균 별점, 평균 AI 스코어, 부정 리뷰 수(감정=부정), 불만 리뷰 카테고리별 건수, 답글 미작성 부정 리뷰 수, 대표 부정 리뷰를 돌려준다.",
+    {"name": "get_review_stats", "description": "기간과 선택한 지역·매장 조건으로 플랫폼 리뷰를 집계한다. 지역은 매장 목록의 지역값(예: 서울, 부산)이다. 등록된 별점의 평균과 표본 수, 평균 AI 스코어(5점 만점), 부정 리뷰 수, 부정 리뷰에 언급된 주제와 대표 본문을 반환한다. 별점이나 답글 기록이 없으면 관련 값은 null이다.",
      "input_schema": {"type": "object", "properties": {
          "date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"},
-         "shop": {"type": "string", "description": "매장명(선택). 예: 홍대입구점"}}, "required": ["date_from", "date_to"], "additionalProperties": False}},
+         "shop": {"type": "string", "description": "한 매장의 등록명(선택). 예: 홍대점"},
+         "shops": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "여러 매장을 비교할 때 사용하는 등록명 목록"},
+         "region": {"type": "string", "description": "지역명(선택). 예: 서울, 부산"}}, "required": ["date_from", "date_to"], "additionalProperties": False}},
     {"name": "get_qsc_results", "description": "매장별 최근 QSC(품질·서비스·청결) 점검 결과를 점수 낮은 순으로 돌려준다. 총점, 영역별 점수, 감점 항목, 지난 점검 대비, 개선조치 여부 포함.",
      "input_schema": {"type": "object", "properties": {"shop": {"type": "string", "description": "매장명(선택)"}}, "additionalProperties": False}},
     {"name": "find_screen", "description": "사용자가 하려는 일에 맞는 프랜솔 메뉴 화면을 찾는다. 결과에 메뉴 위치, 기능 설명, 이동 주소(path)가 있다. '만들기/등록' 의도면 생성 창이 열린 주소를 줄 수도 있다.",
@@ -252,6 +281,7 @@ SYSTEM = """너는 프랜차이즈 본사용 SaaS '프랜솔(FranSOL)' PC웹 우
 
 규칙
 - 데이터·숫자·메뉴 위치는 반드시 도구 결과에서만 가져온다. 도구에 없는 내용은 모른다고 말한다.
+- 리뷰 조회 요청에 지역이나 매장이 명시되면 해당 조건을 도구에 전달한다.
 - 답변은 한국어, 짧게(5~8줄). 핵심 숫자는 **굵게**.
 - 이동 링크는 도구 결과의 path를 그대로 써서 마크다운 링크로 쓴다. 예: [레시피 화면에서 보기](/brand/298/recipe?keyword=...)
   링크는 답변 끝에 1~3개. path를 지어내지 않는다.
@@ -263,7 +293,10 @@ def _run_tool(name, args, brand_id, role=T.DEFAULT_ROLE):
     if name == "search_docs":
         return T.search_docs(args["query"], args.get("kind", "any"), brand_id, role=role)
     if name == "get_review_stats":
-        return T.get_review_stats(args["date_from"], args["date_to"], args.get("shop"), brand_id)
+        return T.get_review_stats(
+            args["date_from"], args["date_to"], args.get("shop"), brand_id,
+            region=args.get("region"), shops=args.get("shops"),
+        )
     if name == "get_qsc_results":
         return T.get_qsc_results(args.get("shop"), brand_id)
     if name == "find_screen":

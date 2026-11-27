@@ -19,7 +19,16 @@ BAD_YESTERDAY = {"홍대입구점": "대기", "부산서면점": "위생"}   # �
 LOW_QSC = {"부산서면점": "C", "수원역점": "S"}                # QSC 약점
 
 # ---------------- 매장 ----------------
-shops = [{"id": i + 1, "name": n, "type": "직영점" if i < 2 else "가맹점"} for i, n in enumerate(SHOPS)]
+# 데모용 지역이다. 기존 매장과 신규 리뷰 전용 매장을 가상으로 구성한다.
+regions = ["서울", "서울", "서울", "서울", "경기", "경기", "부산", "대구", "인천", "광주", "대전", "경기"]
+shops = [
+    {"id": i + 1, "name": name, "type": "직영점" if i < 2 else "가맹점", "region": region}
+    for i, (name, region) in enumerate(zip(SHOPS, regions))
+]
+shops.extend([
+    {"id": 101, "name": "홍대점", "type": "가맹점", "region": "서울"},
+    {"id": 102, "name": "신촌점", "type": "가맹점", "region": "서울"},
+])
 
 # ---------------- 레시피 ----------------
 R = [
