@@ -33,7 +33,34 @@ def menu_by_id(menu_id):
     return next(x for x in MENU if x["id"] == menu_id)
 RECIPES, MANUALS = _load("recipes"), _load("manuals")
 REVIEWS, QSC, SHOPS = _load("reviews"), _load("qsc"), _load("shops")
+MOCK_REVIEWS = _load("mock_reviews")  # 팀원 제작 가상 리뷰 (store_id 형식)
 SHOP_NAMES = [s["name"] for s in SHOPS]
+
+# store_id(ST001) ↔ 매장 이름 매핑
+# 근거: shops.json에 id 필드(1~12)가 있어 ST번호와 id가 동일 체계로 보이지만,
+# 데이터에 직접 대조할 수 없어 '가정' 상태. STORE_ID_MAP_CONFIRMED로 상태 표시.
+# → 지은님(데이터 제작자) 확인 후 확정. 확정 전에도 동작은 하되, 매핑 근거를 답변·문서에 '가정'으로 표기.
+STORE_ID_MAP = {f"ST{s['id']:03d}": s["name"] for s in SHOPS}
+STORE_ID_MAP_CONFIRMED = False
+
+
+def _mock_to_row(r):
+    """mock_reviews 형식 → 도구 내부 리뷰 형식 변환.
+    - rating null은 임의 보정하지 않음: rating=None 유지 + rating_missing 표시.
+      평균 별점 계산은 실제 별점이 있는 리뷰만 사용 (get_review_stats).
+    """
+    rating = r.get("rating")
+    return {"id": r["review_id"], "date": r["visited_at"], "shop": STORE_ID_MAP.get(r["store_id"], r["store_id"]),
+            "platform": {"naver": "네이버", "kakao": "카카오맵", "google": "구글"}.get(r["platform"], r["platform"]),
+            "sentiment": "긍정" if r["sentiment"] == "positive" else "부정",
+            "ai_score": round(r["ai_score"] * 20),  # 1~5점 → 0~100 스코어 변환
+            "rating": rating, "rating_missing": rating is None,
+            "category": (r.get("categories") or ["기타"])[0],
+            "selected_keywords": r.get("selected_keywords", []),
+            "text": r.get("content", ""), "has_reply": False}
+
+
+MOCK_ROWS = [_mock_to_row(r) for r in MOCK_REVIEWS]
 
 STOP = ["레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는", "만들어", "법", "방법",
         "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "요", "?", "!"]
@@ -63,11 +90,23 @@ def _score(query, candidates):
             continue
         if cn == qn:
             s = 10
-        elif cn in qn or (len(qn) >= 2 and qn in cn):
+        elif cn in qn and (len(cn) >= 3 or cn == qn):
+            # 짧은 부분명(2자)은 검색어와 완전 일치할 때만 인정: '초코'가 민트초코프라페에 우연히 포함되는 무관 매칭 방지
             s = 6 + len(cn) / 20
+        elif len(qn) >= 4 and qn in cn:
+            s = 6
         else:
             cb = _bigrams(c)
-            s = 5 * len(qb & cb) / max(len(cb), 1)
+            # 2자 후보는 bigram 집합이 1개라 100% 일치로 왜곡됨 → bigram 경로 제외 (별칭·제목 일치로만 인정)
+            # bigram 1개 겹침(예: 민트초코↔초코라떼)은 무관 매칭일 수 있어 임계(1.5) 미만인 1.4로 고정
+            overlap = len(qb & cb)
+            s = 0 if len(cb) <= 1 else (1.4 if overlap == 1 else 5 * overlap / len(cb))
+        # 별칭(후보 2번째 이후)은 검색어에 포함될 때 우선 인정: '라테'→카페라떼['라떼','라테'], '아아'→아이스 아메리카노['아아']
+        # 2자 별칭은 검색어의 접두/접미일 때만 인정(아아·라테 등 줄임말), 부분 포함(민트초코 안의 초코)은 무시
+        for c2 in candidates[1:]:
+            c2n = _norm(c2)
+            if c2n and c2n in qn and (len(c2n) >= 3 or qn.startswith(c2n) or qn.endswith(c2n)):
+                s = max(s, 7)
         best = max(best, s)
     return best
 
@@ -107,6 +146,10 @@ def find_shop(text):
     for name in SHOP_NAMES:
         if _norm(name) in t or _norm(name[:-1]) in t:
             return name
+    # 접두사 매칭: "부산 매장" → 부산서면점 등 앞 2글자 이상 겹치는 유일한 매장
+    hits = [name for name in SHOP_NAMES if len(name) >= 3 and _norm(name)[:2] in t and _norm(name)[:2] not in ("가맹", "직영")]
+    if len(hits) == 1:
+        return hits[0]
     return None
 
 
@@ -145,7 +188,7 @@ def _recipe_texts():
 def _manual_texts():
     keys, texts = [], []
     for m in MANUALS:
-        for t in [m["title"], f'{m["category1"]} {m["category2"]} {m["title"]}', *m["body"]]:
+        for t in [m["title"], f'{m["category1"]} {m["category2"]} {m["title"]}', *m.get("aliases", []), *m["body"]]:
             keys.append(m["id"]); texts.append(t)
     return keys, texts
 
@@ -175,7 +218,7 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE):
     if kind in ("any", "manual"):
         emb = _emb_scores("manual", _manual_texts, query)
         for m in MANUALS:
-            s = _kw(_score(query, [m["title"], m["category1"], m["category2"]] + m["body"]), emb) + emb.get(m["id"], 0)
+            s = _kw(_score(query, [m["title"], *m.get("aliases", []), m["category1"], m["category2"]] + m["body"]), emb) + emb.get(m["id"], 0)
             if s >= 1.5:
                 hits.append((s, {"kind": "manual", "id": m["id"], "title": m["title"], "category": f'{m["category1"]} > {m["category2"]}', "label": m["label"],
                                  "body": m["body"], "path": path_for("manual", brand_id, id=m["id"])}))
@@ -193,22 +236,29 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE):
 
 
 # ---------------- 도구 2: 리뷰 집계 ----------------
-def get_review_stats(date_from, date_to, shop=None, brand_id=298):
-    rows = [r for r in REVIEWS if date_from <= r["date"] <= date_to and (not shop or r["shop"] == shop)]
+def get_review_stats(date_from, date_to, shop=None, brand_id=298, use_mock=True):
+    """가상 리뷰(mock_reviews, 200건) 기준 집계. use_mock=False면 구 gen_data 리뷰 사용."""
+    source = MOCK_ROWS if use_mock else REVIEWS
+    rows = [r for r in source if date_from <= r["date"] <= date_to and (not shop or r["shop"] == shop)]
     by_shop = defaultdict(list)
     for r in rows:
         by_shop[r["shop"]].append(r)
     ranking = []
     for s, rs in by_shop.items():
         neg = [r for r in rs if r["sentiment"] == "부정"]
-        ranking.append({"shop": s, "reviews": len(rs), "avg_rating": round(sum(r["rating"] for r in rs) / len(rs), 2),
+        # 평균 별점: 실제 별점이 있는 리뷰만 사용 (null 임의 보정 금지)
+        rated = [r for r in rs if r["rating"] is not None]
+        avg_rating = round(sum(r["rating"] for r in rated) / len(rated), 2) if rated else None
+        ranking.append({"shop": s, "reviews": len(rs), "avg_rating": avg_rating,
+                        "rated_count": len(rated), "rating_missing": len(rs) - len(rated),
                         "avg_ai_score": round(sum(r["ai_score"] for r in rs) / len(rs)),
                         "negative": len(neg), "top_issues": [t for t, _ in Counter(r["category"] for r in neg).most_common(2)],
                         "issue_counts": dict(Counter(r["category"] for r in neg).most_common(3)),
                         "unanswered_negative": sum(1 for r in neg if not r["has_reply"]),
                         "sample_negative": [r["text"] for r in neg[:3]],
                         "path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, shop=s)})
-    ranking.sort(key=lambda x: (x["avg_rating"], -x["negative"]))
+    # 별점 미제공 매장은 목록 맨 뒤로, 동순위는 부정 많은 순
+    ranking.sort(key=lambda x: ((x["avg_rating"] is None, x["avg_rating"] if x["avg_rating"] is not None else 0), -x["negative"]))
     return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
             "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to)}
 
