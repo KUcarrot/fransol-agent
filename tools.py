@@ -142,9 +142,10 @@ def resolve_date_range(text):
         return end.replace(day=1), end, f"지난달({end.month}월)"
     if "이번달" in t:
         return TODAY.replace(day=1), TODAY, f"이번 달({TODAY.month}월)"
+    # '최근 N일' = 오늘을 포함해 N일 (시작일·종료일 모두 포함이라 시작은 오늘 - (N-1)일)
     if "한달" in t or "30일" in t:
-        return TODAY - timedelta(days=30), TODAY, "최근 30일"
-    return TODAY - timedelta(days=7), TODAY, "최근 7일"
+        return TODAY - timedelta(days=29), TODAY, "최근 30일"
+    return TODAY - timedelta(days=6), TODAY, "최근 7일"   # '최근 일주일'·기간 언급 없음
 
 
 SHOP_TERMS = {_norm(name): name for name in SHOP_NAMES}
