@@ -76,6 +76,18 @@ def _norm(s):
     return re.sub(r"\s+", "", s.lower())
 
 
+# 여러 메뉴에 공통으로 쓰이는 별칭: 단독 히트는 되묾 대상 (synonyms 규칙 1)
+_alias_count = {}
+for _r in RECIPES:
+    for _a in set(_r.get("aliases", [])):
+        _frag = _norm(_a)
+        if len(_frag) >= 2:
+            _alias_count[_frag] = _alias_count.get(_frag, 0) + 1
+            if len(_frag) > 2:
+                _alias_count[_frag[:-1]] = _alias_count.get(_frag[:-1], 0) + 1
+COMMON_ALIAS_TERMS = {frag for frag, n in _alias_count.items() if n >= 2 and len(frag) >= 2}
+
+
 def _bigrams(s):
     s = _norm(s)
     return {s[i:i + 2] for i in range(len(s) - 1)} or {s}
@@ -112,6 +124,12 @@ def _score(query, candidates):
         for c2 in candidates[1:]:
             c2n = _norm(c2)
             if c2n and c2n in qn and (len(c2n) >= 3 or qn.startswith(c2n) or qn.endswith(c2n)):
+                # 공통 별칭(여러 메뉴에 같이 쓰는 '라떼' 등)은 확실한 지정이 아님 → 낮은 점수(2점).
+                # 별칭을 뺀 나머지가 2자 이상 남으면(예: '오렌지라떼'에서 '라떼' 히트) 구체 요청이므로 별칭 히트 무효:
+                # 없는 메뉴(오렌지라떼)를 기존 메뉴(카페라떼)로 대신 답하는 문제 방지 (synonyms 규칙 1)
+                leftover = qn.replace(c2n, "")
+                if len(leftover) >= 2 and c2n in qn[:len(c2n) + 0] or (c2n in qn and leftover.strip() and len(leftover) >= 2):
+                    continue
                 s = max(s, 7)
         best = max(best, s)
     return best
@@ -284,7 +302,7 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
 
 
 # ---------------- 도구 2: 리뷰 집계 ----------------
-def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None):
+def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None, sentiment=None):
     targets = None
     if shop or shops is not None:
         targets = list(dict.fromkeys(([shop] if shop else []) + (shops or [])))
@@ -294,6 +312,7 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
         if date_from <= r["date"] <= date_to
         and (region is None or region == r["region"])
         and (targets is None or r["shop"] in targets)
+        and (sentiment is None or r["sentiment"] == sentiment)
     ]
     by_shop = defaultdict(list)
     for r in rows:

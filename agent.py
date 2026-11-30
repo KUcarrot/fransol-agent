@@ -7,8 +7,10 @@
 """
 import json
 import os
+import re
 
 import embed as E
+import normalize as N
 import tools as T
 
 MODE = os.environ.get("AGENT_MODE") or ("claude" if os.environ.get("ANTHROPIC_API_KEY") else "rule")
@@ -60,9 +62,8 @@ def _intent(msg, *, query_vector=None, use_embedding=True):
         return "manual", "keyword"
     if "레시피" in n or "렛시피" in n:
         return "recipe", "keyword"
-    direct_review = any(w in n for w in ("리뷰", "별점", "평점", "평판", "후기", "악플"))
-    review_context = any(w in n for w in ("매장", "지점", "고객", "손님")) or bool(T.find_shops(msg))
-    if direct_review or (review_context and any(w in n for w in ("불만", "칭찬", "반응", "별하나", "1점", "화났"))):
+    # 리뷰 신호 단어는 normalize.REVIEW_WORDS(공통 동의어 표)에서 온다.
+    if any(w in n for w in N.REVIEW_WORDS):
         return "review", "keyword"
     if any(w in n for w in ["qsc", "점검", "심사", "청결점수", "위생점수"]):
         return "qsc", "keyword"
@@ -126,12 +127,21 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE):
 
 
 def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
+    # 0) 범위 밖 요청(삭제·숨김·연락처·예측 등)은 조회 대신 안내 (synonyms 규칙)
+    refusal = N.find_refusal(msg)
+    if refusal:
+        return {"answer": refusal, "mode": "rule"}
+
     # 1) 리뷰
     if intent == "review":
         d1, d2, label = T.resolve_date_range(msg)
         unknown = T.unrecognized_review_shop(msg)
         if unknown:
             return {"answer": f"**{unknown}**은(는) 매장 목록에서 찾을 수 없어요. 조회할 매장명을 확인해 주세요.", "mode": "rule"}
+        # 미지원 기간(예: '최근 3개월')은 말없이 최근 7일로 바꾸지 않고 안내 (synonyms 규칙 3)
+        asked = N.find_unsupported_period(msg)
+        if asked and label == "최근 7일":
+            return {"answer": f"'{asked}' 기간 조회는 아직 지원하지 않아요. 어제·이번 주·이번 달·최근 30일 중에서 말씀해 주세요.", "mode": "rule"}
         shops = T.find_shops(msg)
         regions = T.find_review_regions(msg)
         if len(regions) > 1:
@@ -139,8 +149,14 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
         region = next(iter(regions), None)
         if region and region not in T.REVIEW_REGIONS:
             return {"answer": f"**{region}** 지역에 등록된 매장을 찾을 수 없어요. 조회할 지역이나 매장명을 확인해 주세요.", "mode": "rule"}
-        st = T.get_review_stats(str(d1), str(d2), brand_id=brand_id, region=region, shops=shops or None)
+        # 부정·긍정 필터 표현이 있으면 해당 감정만 집계 (synonyms §1)
+        filt = N.has_filter(msg)
+        st = T.get_review_stats(str(d1), str(d2), brand_id=brand_id, region=region, shops=shops or None,
+                                sentiment=filt[0] if filt else None)
         ranking = st["worst_first"]
+        if filt and not ranking:
+            other = "긍정" if filt[0] == "부정" else "부정"
+            return {"answer": f"최근 기간에 **{filt[0]} 리뷰**가 없어요. {other} 리뷰만 볼까요?", "mode": "rule"}
         scope = " · ".join(filter(None, (f"{region} 매장" if region else "", ", ".join(shops))))
         if not ranking:
             prefix = f"**{scope}**의 " if scope else ""
@@ -148,7 +164,8 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
         order = "별점이 있는 매장부터 평균 별점이 낮은 순이에요."
         if ranking[0]["avg_rating"] is None:
             order = "평균 AI 스코어가 낮은 매장 순이에요."
-        lines = [f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준" + (f" · {scope}" if scope else f", {order}")]
+        filter_note = f" · {filt[0]} 리뷰만" if filt else ""
+        lines = [f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준{filter_note}" + (f" · {scope}" if scope else f", {order}")]
         shown = ranking if shops else ranking[:3]
         for i, r in enumerate(shown, 1):
             rating = (f"평균 ★{r['avg_rating']} ({r['rated_count']}건)"
@@ -204,6 +221,12 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     # 3) 레시피·매뉴얼 검색
     kind = intent if intent in ("recipe", "manual") else "any"
     wants_screen = intent == "screen" or any(w in n for w in T.CREATE_WORDS) or is_where
+    # 공통 메뉴 조각('라테', '아메리카노' 등)만으로 물으면 여러 메뉴 후보를 되묻기 (synonyms 규칙 1)
+    # 정지어를 뺀 질문이 조각과 정확히 같을 때만(오렌지라떼처럼 구체 이름이 섞이면 검색 결과 우선)
+    term, menu_hits = N.generic_menu_candidates(msg)
+    if term and menu_hits and not wants_screen and N._plain(msg) == N._plain(term):
+        names = ", ".join(f"**{h}**" for h in menu_hits)
+        return {"answer": f"'{term}' 관련 메뉴가 여러 개예요. 어떤 메뉴를 찾으세요?\n- {names}", "mode": "rule"}
     if not wants_screen or kind != "any":
         hits = T.search_docs(msg, kind, brand_id, role=role, query_vector=query_vector)
         if hits and hits[0].get("private"):
@@ -227,6 +250,8 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
             screen = "recipe" if kind == "recipe" else "manual"
             return {"answer": f"'{msg}'와 일치하는 {('레시피' if kind == 'recipe' else '매뉴얼')}를 찾지 못했어요. 등록 여부를 확인해 보세요.\n"
                               + _link("목록 열기", T.path_for(screen, brand_id)), "mode": "rule"}
+
+
 
     # 4) 화면 안내
     screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector)
