@@ -68,6 +68,7 @@ def _load_reviews():
 
 
 REVIEWS = _load_reviews()
+REVIEW_START = min(r["date"] for r in REVIEWS)   # 리뷰 데이터가 있는 첫날
 
 STOP = ["레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는", "만들어", "법", "방법",
         "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "렛시피", "요", "?", "!"]
@@ -146,6 +147,9 @@ def path_for(menu_id, brand_id, **params):
 def resolve_date_range(text):
     """'어제', '지난주', '이번 달' 같은 말을 날짜 범위로."""
     t = _norm(text or "")
+    special = _special_range(t)   # '지난주말'·'이번주말'은 '지난주'·'이번주'보다 먼저 본다
+    if special:
+        return special
     if "그제" in t or "그저께" in t:
         d = TODAY - timedelta(days=2); return d, d, "그제"
     if "어제" in t:
@@ -188,6 +192,54 @@ def _month_end(month):
 
 
 _MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})월(\d{1,2})일")
+_MONTH_LAST = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:마지막날|마지막일|말일)")
+_MONTH_FIRST = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:첫날|첫째날)")
+_MONTH_WEEK = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:제)?(\d)(?:주차|째주|번째주)")
+_RECENT_WEEKS = re.compile(r"(?:최근|지난)(\d{1,2})주(?!차|째)")
+_RECENT_YEARS = re.compile(r"최근(?:(\d)|일|한)년")
+# 공휴일 연휴 (더미 데이터 연도 기준)
+HOLIDAYS = {"추석": (date(2026, 9, 24), date(2026, 9, 26)), "설날": (date(2026, 2, 16), date(2026, 2, 18)),
+            "설연휴": (date(2026, 2, 16), date(2026, 2, 18))}
+
+
+def _special_range(t):
+    """주말·연휴·'N월 마지막 날'·'N월 첫날'·'N월 N주차'·'최근 N주'·'최근 1년'."""
+    if "주말" in t:
+        last_sunday = TODAY - timedelta(days=(TODAY.weekday() + 1) % 7)
+        if "지난주말" in t or "저번주말" in t:
+            last_sunday = TODAY - timedelta(days=TODAY.weekday() + 1)
+        start = last_sunday - timedelta(days=1)
+        label = "지난 주말" if "지난주말" in t or "저번주말" in t else "주말"
+        return start, last_sunday, label
+    for name, (start, end) in HOLIDAYS.items():
+        if name in t:
+            return start, min(end, TODAY), f"{name.replace('연휴', '')} 연휴"
+    m = _MONTH_LAST.search(t)
+    if m and 1 <= int(m.group(1)) <= 12:
+        start = _month_start(int(m.group(1)))
+        nxt = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+        day = nxt - timedelta(days=1)
+        return day, day, f"{day.month}월 마지막 날"
+    m = _MONTH_FIRST.search(t)
+    if m and 1 <= int(m.group(1)) <= 12:
+        day = _month_start(int(m.group(1)))
+        return day, day, f"{day.month}월 첫날"
+    m = _MONTH_WEEK.search(t)
+    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 6:
+        first = _month_start(int(m.group(1)))   # 1주차 = 1일이 들어 있는 주 (월~일), 달 안으로 자름
+        start = max(first - timedelta(days=first.weekday()) + timedelta(weeks=int(m.group(2)) - 1), first)
+        end = min(start + timedelta(days=6 - start.weekday()), _month_end(first.month))
+        if start.month == first.month and start <= end:
+            return start, end, f"{first.month}월 {m.group(2)}주차"
+    m = _RECENT_WEEKS.search(t)
+    if m and 1 <= int(m.group(1)) <= 52:
+        weeks = int(m.group(1))
+        return TODAY - timedelta(days=7 * weeks - 1), TODAY, f"최근 {weeks}주"
+    m = _RECENT_YEARS.search(t)
+    if m:
+        years = int(m.group(1) or 1)
+        return TODAY - timedelta(days=365 * years - 1), TODAY, f"최근 {years}년"
+    return None
 
 
 def _month_range(t):
@@ -791,10 +843,11 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
 _TOPIC_TEXT = {category: re.compile(pattern) for category, pattern in N.REVIEW_TOPICS}
 
 
-def _mentions(category, text):
-    """리뷰 분류에 없어도 본문에 주제 단어가 있으면 그 주제 리뷰로 본다 ('포장 주문 한 잔 받기까지 18분')."""
+def _mentions(category, review):
+    """리뷰 분류에 없어도 본문·키워드에 주제 단어가 있으면 그 주제 리뷰로 본다 ('포장 주문 한 잔 받기까지 18분')."""
     pattern = _TOPIC_TEXT.get(category)
-    return bool(pattern and pattern.search(text or ""))
+    words = " ".join([review.get("text") or "", *review.get("selected_keywords", []), *review.get("review_keywords", [])])
+    return bool(pattern and pattern.search(words))
 
 def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None,
                      sentiment=None, exclude_sentiment=None, platform=None, rating=None,
@@ -818,7 +871,7 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
         and (rating_min is None or (r["rating"] is not None and r["rating"] >= rating_min))
         and (rating_max is None or (r["rating"] is not None and r["rating"] <= rating_max))
         and (has_reply is None or r["has_reply"] is has_reply)
-        and (category is None or category in r["categories"] or _mentions(category, r["text"]))
+        and (category is None or category in r["categories"] or _mentions(category, r))
     ]
     by_shop = defaultdict(list)
     for r in rows:
@@ -852,8 +905,9 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
     return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
             "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None, "rated_count": len(ratings),
             "unknown_shops": unknown_shops,
-            "latest_rows": [{"shop": r["shop"], "date": r["date"], "rating": r["rating"], "text": r["text"]}
-                            for r in sorted(rows, key=lambda r: r["date"], reverse=True)[:5]],
+            "latest_rows": [{"shop": r["shop"], "date": r["date"], "rating": r["rating"], "text": r["text"],
+                             "sentiment": r["sentiment"]}
+                            for r in sorted(rows, key=lambda r: r["date"], reverse=True)[:10]],
             "filters": {**scope, "shops": targets, "has_reply": has_reply},
             "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, **scope)}
 
