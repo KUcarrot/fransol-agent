@@ -1,32 +1,68 @@
 """프랜솔 AI 에이전트.
 
-- claude 모드: ANTHROPIC_API_KEY(또는 ant auth login)가 있으면 Claude가 질문을 이해하고 도구를 골라 답한다.
-- rule 모드: 키가 없을 때. 키워드 규칙으로 같은 도구를 호출한다(데모·오프라인용).
-두 모드 모두 tools.py의 같은 도구만 쓰므로, 숫자와 데이터는 항상 실제 데이터에서 나온다.
+답변은 항상 서버가 만든다 (규칙 + 임베딩 검색, tools.py의 데이터).
+AI(LLM)를 켜면(llm.py, LLM_PROVIDER) 규칙이 질문을 이해하지 못했을 때만 AI에 '질문 문장'을 보내
+질문 유형·매장·기간 같은 조건을 받아 오고, 그 조건으로 다시 서버가 답을 만든다.
+AI에는 조회 결과(리뷰 본문·점수 등)를 보내지 않는다.
 답변 속 [버튼 이름](/brand/...) 링크는 화면에서 '이동' 버튼으로 바뀐다.
 """
-import json
 import os
-import re
 
 import embed as E
+import llm as L
 import normalize as N
 import tools as T
 
-MODE = os.environ.get("AGENT_MODE") or ("claude" if os.environ.get("ANTHROPIC_API_KEY") else "rule")
-MODEL = os.environ.get("AGENT_MODEL", "claude-opus-5-5")
+# fallback: 규칙이 이해하지 못한 질문만 AI에 묻는다 (기본) / always: 모든 질문을 AI가 먼저 이해한다
+LLM_ROUTE = os.environ.get("LLM_ROUTE", "fallback")
+MODE = "rule" if L.PROVIDER_NAME == "none" else "llm"
+UNSURE_PREFIXES = ("어떤 작업을 원하시는지", "질문을 이해하지 못했어요", "어떤 프랜솔 화면을 찾으시나요")
 
 
 def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
-    """role: 로그인한 사용자 역할 (staff=본사직원, master=본부 마스터). 권한 없는 메뉴는 안내하지 않는다."""
-    if MODE == "claude":
-        try:
-            return _claude(message, history or [], brand_id, role)
-        except Exception as e:  # 키 오류·네트워크 문제 시 규칙 모드로 대체
-            out = _rule(message, brand_id, role)
-            out["answer"] = f"(AI 연결 실패: {type(e).__name__} → 기본 모드로 답변)\n\n" + out["answer"]
-            return out
-    return _rule(message, brand_id, role)
+    """role: 로그인한 사용자 역할 (staff=본사직원, master=본부 마스터). 권한 없는 메뉴는 안내하지 않는다.
+    history는 받지만 AI에는 보내지 않는다 (질문 한 문장만 보냄)."""
+    out = _rule(message, brand_id, role)
+    if MODE == "rule":
+        return out
+    unsure = out["answer"].startswith(UNSURE_PREFIXES)
+    if LLM_ROUTE != "always" and not unsure:
+        return out
+    if N.find_unsupported_period(message):
+        return out   # 미지원 기간은 AI가 '최근 7일' 등으로 바꾸지 않게 규칙 답변 그대로
+    try:
+        parsed = L.understand(message)
+    except Exception as e:  # AI 연결 실패 → 규칙 답변 그대로
+        out["llm"] = {"provider": L.PROVIDER_NAME, "error": type(e).__name__}
+        return out
+    rewritten = _rewrite(parsed) if parsed else None
+    if not rewritten:
+        out["llm"] = {"provider": L.PROVIDER_NAME, "parsed": parsed}
+        return out
+    out2 = _rule(rewritten, brand_id, role, intent=parsed["intent"])
+    if out2["answer"].startswith(UNSURE_PREFIXES) and not unsure:
+        return out   # AI 조건으로도 못 찾으면 원래 규칙 답변
+    out2["mode"] = "llm"
+    out2["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "parsed": parsed, "rewritten": rewritten}
+    return out2
+
+
+def _rewrite(p):
+    """AI가 돌려준 조건 → 서버 규칙이 확실히 알아듣는 표준 질문. 만들 수 없으면 None."""
+    it, shops, query = p["intent"], p["shops"], p["query"]
+    if it == "review":
+        mood = {"부정": "불만", "긍정": "칭찬"}.get(p["sentiment"], "")
+        where = "이랑 ".join(shops) or (f"{p['region']} 매장" if p["region"] else "")
+        return " ".join(filter(None, (p["period"], where, mood, "리뷰")))
+    if it == "qsc":
+        return f"{shops[0]} QSC 결과" if shops else "QSC 점수 낮은 매장"
+    if it == "recipe" and query:
+        return f"{query} 레시피"
+    if it == "manual" and query:
+        return f"{query} 매뉴얼"
+    if it == "screen" and query:
+        return f"{query} 어디서 해?"
+    return None
 
 
 # =====================================================================
@@ -120,14 +156,17 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
     return (intent, f"embedding {similarity:.2f}") if E.passes_gate(scores, "intent") else (None, "clarify")
 
 
-def _rule(msg, brand_id, role=T.DEFAULT_ROLE):
+def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
+    """intent를 주면(AI가 판단한 질문 유형) 유형 판단을 건너뛰고 그 유형으로 답한다."""
     n = T._norm(msg)
     # 범위 밖 요청(삭제·숨김·연락처·예측)은 질문 유형 판단보다 먼저 확인: 임베딩이 의도를 다르게 분류해도 거절 안내가 유지되도록
     refusal = N.find_refusal(msg)
     if refusal:
         return {"answer": refusal, "mode": "rule", "intent": "refusal (normalize)"}
     query_vector = E.encode_query(msg) if E.available() else None
-    if query_vector is not None and E.MODEL_NAME == E.SROBERTA:
+    if intent:
+        is_where, how = intent == "screen", "llm"
+    elif query_vector is not None and E.MODEL_NAME == E.SROBERTA:
         location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", "확인하고싶", "보내려면")
         is_where = any(word in n for word in location_words)
         intent, how = _sroberta_intent(msg, n, is_where, query_vector)
@@ -330,94 +369,3 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
 
     return {"answer": "질문을 이해하지 못했어요. 이렇게 물어보세요.\n- 아이스 아메리카노 레시피 알려줘\n- 어제 리뷰 안 좋았던 매장은?\n"
                       "- 부산서면점 QSC 결과 어때?\n- 교육 이수율 어디서 봐?", "mode": "rule"}
-
-
-# =====================================================================
-# claude 모드 (Messages API + 도구 호출 루프)
-# =====================================================================
-TOOLS = [
-    {"name": "search_docs", "description": "프랜솔에 등록된 레시피·매뉴얼을 검색한다. 메뉴명 줄임말(아아, 뜨아 등)도 검색된다. 결과의 path는 해당 문서 화면 주소. private=true인 결과는 비공개 문서라 내용을 안내하면 안 된다.",
-     "input_schema": {"type": "object", "properties": {
-         "query": {"type": "string", "description": "검색어. 예: 아이스 아메리카노, 위생 관리"},
-         "kind": {"type": "string", "enum": ["any", "recipe", "manual"]}}, "required": ["query", "kind"], "additionalProperties": False}},
-    {"name": "get_review_stats", "description": "기간과 선택한 지역·매장 조건으로 플랫폼 리뷰를 집계한다. 지역은 매장 목록의 지역값(예: 서울, 부산)이다. 등록된 별점의 평균과 표본 수, 평균 AI 스코어(5점 만점), 부정 리뷰 수, 부정 리뷰에 언급된 주제와 대표 본문을 반환한다. 별점이나 답글 기록이 없으면 관련 값은 null이다.",
-     "input_schema": {"type": "object", "properties": {
-         "date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"},
-         "shop": {"type": "string", "description": "한 매장의 등록명(선택). 예: 홍대점"},
-         "shops": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "여러 매장을 비교할 때 사용하는 등록명 목록"},
-         "region": {"type": "string", "description": "지역명(선택). 예: 서울, 부산"}}, "required": ["date_from", "date_to"], "additionalProperties": False}},
-    {"name": "get_qsc_results", "description": "매장별 최근 QSC(품질·서비스·청결) 점검 결과를 점수 낮은 순으로 돌려준다. 총점, 영역별 점수, 감점 항목, 지난 점검 대비, 개선조치 여부 포함.",
-     "input_schema": {"type": "object", "properties": {"shop": {"type": "string", "description": "매장명(선택)"}}, "additionalProperties": False}},
-    {"name": "find_screen", "description": "사용자가 하려는 일에 맞는 프랜솔 메뉴 화면을 찾는다. 결과에 메뉴 위치, 기능 설명, 이동 주소(path)가 있다. '만들기/등록' 의도면 생성 창이 열린 주소를 줄 수도 있다.",
-     "input_schema": {"type": "object", "properties": {"query": {"type": "string", "description": "하려는 일. 예: 교육 이수율 확인, 점검표 만들기"}},
-                      "required": ["query"], "additionalProperties": False}},
-]
-
-SYSTEM = """너는 프랜차이즈 본사용 SaaS '프랜솔(FranSOL)' PC웹 우측 하단의 AI 도우미다. 사용자는 프랜차이즈 본사 직원이다.
-오늘 날짜는 {today}이다. 지금 사용자는 '{role}' 계정이다. find_screen 결과에 denied가 있으면 그 메뉴는 이 계정에서 볼 수 없다고 안내하고 링크를 주지 않는다. '어제', '지난주' 같은 표현은 이 날짜 기준으로 계산한다.
-
-할 일
-- Lv1 조회: 레시피·매뉴얼 내용, 리뷰 분석, QSC 결과를 도구로 조회해 요약하고, 본사가 취할 지침(다음 행동)을 한두 줄 제시한다.
-- Lv2 안내: 기능 위치와 사용법을 설명하고 해당 화면으로 이동할 링크를 준다.
-
-규칙
-- 데이터·숫자·메뉴 위치는 반드시 도구 결과에서만 가져온다. 도구에 없는 내용은 모른다고 말한다.
-- 리뷰 조회 요청에 지역이나 매장이 명시되면 해당 조건을 도구에 전달한다.
-- 답변은 한국어, 짧게(5~8줄). 핵심 숫자는 **굵게**.
-- 이동 링크는 도구 결과의 path를 그대로 써서 마크다운 링크로 쓴다. 예: [레시피 화면에서 보기](/brand/298/recipe?keyword=...)
-  링크는 답변 끝에 1~3개. path를 지어내지 않는다.
-- find_screen 결과에 uncertain이 있으면 찾는 메뉴나 하려는 일을 확인한다.
-- 지침은 관련 매뉴얼(search_docs)이나 화면(find_screen)과 연결되면 링크를 함께 준다."""
-
-
-def _run_tool(name, args, brand_id, role=T.DEFAULT_ROLE):
-    if name == "search_docs":
-        return T.search_docs(args["query"], args.get("kind", "any"), brand_id, role=role)
-    if name == "get_review_stats":
-        return T.get_review_stats(
-            args["date_from"], args["date_to"], args.get("shop"), brand_id,
-            region=args.get("region"), shops=args.get("shops"),
-        )
-    if name == "get_qsc_results":
-        return T.get_qsc_results(args.get("shop"), brand_id)
-    if name == "find_screen":
-        return T.find_screen(args["query"], brand_id, role=role)
-    return {"error": f"unknown tool {name}"}
-
-
-_client = None
-
-
-def _claude(message, history, brand_id, role=T.DEFAULT_ROLE):
-    global _client
-    import anthropic
-    if _client is None:
-        _client = anthropic.Anthropic()
-    messages = [{"role": h["role"], "content": h["content"]} for h in history[-8:] if h.get("content")]
-    messages.append({"role": "user", "content": message})
-    used = []
-    for _ in range(6):
-        resp = _client.beta.messages.create(
-            model=MODEL, max_tokens=4000,
-            system=SYSTEM.format(today=T.TODAY.isoformat(), role=T.ROLE_NAMES.get(role, role)),
-            tools=TOOLS, messages=messages,
-            output_config={"effort": "low"},          # 채팅 응답 속도 우선
-            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-        )
-        if resp.stop_reason == "refusal":
-            return {"answer": "이 요청에는 답변할 수 없어요.", "mode": "claude", "tools": used}
-        if resp.stop_reason != "tool_use":
-            text = "".join(b.text for b in resp.content if b.type == "text")
-            return {"answer": text, "mode": "claude", "tools": used}
-        messages.append({"role": "assistant", "content": resp.content})
-        results = []
-        for b in resp.content:
-            if b.type == "tool_use":
-                used.append(b.name)
-                try:
-                    out = _run_tool(b.name, b.input, brand_id, role)
-                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False)})
-                except Exception as e:
-                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": str(e), "is_error": True})
-        messages.append({"role": "user", "content": results})
-    return {"answer": "답변을 만드는 데 실패했어요. 질문을 조금 더 구체적으로 해 주세요.", "mode": "claude", "tools": used}

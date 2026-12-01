@@ -13,7 +13,7 @@
   document.getElementById("ask").onsubmit = e => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); };
 
   fetch("/api/info").then(r => r.json()).then(i => {
-    document.getElementById("mode").textContent = i.mode === "claude" ? `AI 모드 · ${i.model}` : `기본 모드(${i.search === "embedding" ? "임베딩 검색" : "키워드"}) · AI 키 미연결`;
+    document.getElementById("mode").textContent = i.mode === "llm" ? `기본 모드 + AI(${i.llm} · ${i.model})` : `기본 모드(${i.search === "embedding" ? "임베딩 검색" : "키워드"}) · AI 미연결`;
   });
   add("a", "안녕하세요! 프랜솔 AI 도우미예요.\n레시피·매뉴얼 검색, 리뷰·QSC 요약, 메뉴 위치 안내를 도와드려요.");
 

@@ -2,6 +2,7 @@
 
 실행:  .venv/bin/python regression.py            (임베딩 모드 + 키워드 모드 둘 다)
        .venv/bin/python regression.py keyword    (한 모드만)
+       LLM_PROVIDER=ollama .venv/bin/python regression.py --llm   (AI를 켠 상태로. 기본은 AI 끔)
 
 - 질문마다 답변 앞 2줄에 꼭 들어가야 할 글자(정답 표시)를 적어 둔다.
 - 결과
@@ -107,9 +108,11 @@ def _ok(answer, expect):
     return expect in answer
 
 
-def run(mode):
+def run(mode, use_llm=False):
     cases = [c for c in CASES if (c[2] if len(c) > 2 else {}).get("only", mode) == mode]
-    env = dict(os.environ, SEARCH_MODE=mode, LLM_PROVIDER="none", AGENT_MODE="rule")
+    env = dict(os.environ, SEARCH_MODE=mode)
+    if not use_llm:
+        env.update(LLM_PROVIDER="none", AGENT_MODE="rule")
     res = subprocess.run([sys.executable, "-c", CHILD, json.dumps([c[0] for c in cases], ensure_ascii=False)],
                          capture_output=True, text=True, env=env, cwd=os.path.dirname(os.path.abspath(__file__)))
     line = next((l for l in res.stdout.splitlines() if l.startswith("@@")), None)
@@ -141,13 +144,15 @@ def report(mode, rows):
 
 
 if __name__ == "__main__":
-    modes = sys.argv[1:] or ["embedding", "keyword"]
+    use_llm = "--llm" in sys.argv
+    modes = [a for a in sys.argv[1:] if a != "--llm"] or ["embedding", "keyword"]
     failed, summary = 0, []
     for mode in modes:
-        rows = run(mode)
+        rows = run(mode, use_llm)
         if rows is None:
             continue
         failed += report(mode, rows)
         summary.append(f"{mode} {sum(1 for r in rows if r[0] in '✅🆕')}/{len(rows)}")
-    print(f"\nPR 본문용 → 회귀 테스트: {' · '.join(summary)} 통과, 회귀 {failed}건")
+    llm_note = f" (AI: {os.environ.get('LLM_PROVIDER', 'none')})" if use_llm else ""
+    print(f"\nPR 본문용 → 회귀 테스트{llm_note}: {' · '.join(summary)} 통과, 회귀 {failed}건")
     sys.exit(1 if failed else 0)

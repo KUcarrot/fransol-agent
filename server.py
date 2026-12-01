@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 import agent
 import embed as E
+import llm as L
 import tools as T
 
 app = FastAPI(title="FranSOL AI Agent Prototype")
@@ -33,7 +34,8 @@ def chat(body: ChatIn):
 @app.get("/api/info")
 def info():
     search = "embedding" if E.available() else "keyword"
-    return {"mode": agent.MODE, "model": agent.MODEL if agent.MODE == "claude" else None, "today": T.TODAY.isoformat(),
+    return {"mode": agent.MODE, "llm": L.PROVIDER_NAME, "model": L.model_name(), "llm_route": agent.LLM_ROUTE,
+            "today": T.TODAY.isoformat(),
             "search": search, "embedding_model": E.MODEL_NAME if search == "embedding" else None,
             "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE]}
 

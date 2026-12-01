@@ -22,21 +22,63 @@
 ## 실행
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn anthropic fastembed
+python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
+.venv/bin/pip install anthropic           # (선택) LLM_PROVIDER=claude 쓸 때만
 .venv/bin/pip install openpyxl            # (선택) 더미 데이터 엑셀 출력용
 .venv/bin/python gen_data.py              # 더미 데이터 생성 → data/*.json + output/더미데이터.xlsx
 .venv/bin/uvicorn server:app --port 8082  # http://localhost:8082
 ```
 
-- **AI 키가 없으면** 기본 모드로 실행됩니다. 질문 유형 판단과 문서·화면 찾기를 **임베딩 검색**(서버 안에서만 동작)으로 합니다.
+- **기본 모드**로 실행됩니다. 질문 유형 판단과 문서·화면 찾기를 **임베딩 검색**(서버 안에서만 동작)으로 합니다.
   - 기본 모델은 `jhgan/ko-sroberta-multitask`입니다. 처음 한 번 약 440MB의 ONNX 가중치를 내려받아 `data/.embed_cache/models`에 저장합니다.
   - 메뉴·문서 검색과 질문 의도 판별에 같은 모델을 사용합니다. 의도는 1위 유사도 0.62 이상이고 1·2위 차이가 0.16 이상일 때, 메뉴는 1위 유사도가 0.70 이상일 때 의미 검색 결과를 사용합니다. 기준에 미달하면 추가 정보를 요청합니다.
   - `SEARCH_MODE=keyword`로 키워드 모드를 선택할 수 있습니다. 모델 로딩에 실패해도 키워드 모드로 돌아갑니다. 다른 FastEmbed 모델을 비교하려면 `EMBED_MODEL`을 지정합니다.
-- **AI 키가 있으면** Claude가 질문을 이해하고 도구를 골라 답합니다.
+- **AI(LLM)는 선택입니다.** `LLM_PROVIDER` 하나로 바꿉니다. 어떤 AI를 써도 **AI에는 질문 문장만** 가고, 답변은 서버가 데이터로 만듭니다.
+
+  | `LLM_PROVIDER` | 쓰는 AI | 질문이 PC 밖으로 나가나 | 준비 |
+  |---|---|---|---|
+  | `none` (기본) | 없음 (규칙 + 임베딩) | 안 나감 | 없음 |
+  | `ollama` | 내 PC의 무료 모델 (기본 `qwen2.5:7b`) | 안 나감 | [Ollama](https://ollama.com) 설치 후 `ollama pull qwen2.5:7b` |
+  | `claude` | Claude API (기본 `claude-opus-5-5`) | 질문 문장만 나감 | `ANTHROPIC_API_KEY` |
+
   ```bash
-  ANTHROPIC_API_KEY=... .venv/bin/uvicorn server:app --port 8082
+  LLM_PROVIDER=ollama .venv/bin/uvicorn server:app --port 8082
+  LLM_PROVIDER=ollama LLM_MODEL=exaone3.5:7.8b .venv/bin/uvicorn server:app --port 8082   # 다른 모델
   ```
-  모델은 `AGENT_MODEL` 환경변수로 바꿀 수 있습니다(기본 `claude-opus-5-5`).
+  - `LLM_ROUTE=fallback`(기본): 규칙·임베딩이 이해하지 못한 질문만 AI에 묻습니다. `always`: 모든 질문을 AI가 먼저 이해합니다(정확도 비교용).
+  - AI 연결이 안 되면(Ollama 꺼짐, 키 없음 등) 규칙 답변 그대로 나갑니다.
+  - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, 기본 60).
+
+### AI가 하는 일 (질문 이해만)
+
+```
+질문 ──▶ 규칙·임베딩 ──이해함──────────────────────────────▶ 서버가 데이터로 답변
+              │
+              └─이해 못 함─▶ AI: 질문 문장 → {유형, 매장, 지역, 기간, 긍정/부정, 검색어}
+                                  │
+                                  └▶ 서버가 표준 질문으로 바꿔("지난주 홍대입구점 불만 리뷰") 데이터로 답변
+```
+
+- AI에 보내지 않는 것: 대화 기록, 리뷰 본문·점수 같은 조회 결과, 매장 목록.
+- AI 답이 정해진 형식(`llm.py`의 `SCHEMA`)을 벗어나면 버리고 규칙 답변을 씁니다.
+- 새 AI를 붙이려면 `llm.py`에 `complete_json()`을 가진 클래스 하나를 만들고 `PROVIDERS`에 등록합니다.
+
+### AI 정확도 확인
+
+```bash
+LLM_PROVIDER=ollama .venv/bin/python -m evaluation.llm_eval     # 질문 30개 이해 정확도 → output/llm_eval_*.md
+LLM_PROVIDER=ollama .venv/bin/python regression.py --llm        # AI를 켠 상태로 회귀 테스트
+```
+
+| AI | 질문 이해 (30문항, 모든 칸 정답) | 질문 유형 | 응답 시간 | 회귀 테스트 |
+|---|---|---|---|---|
+| 없음 (규칙 + 임베딩) | - | - | 즉시 | 50/50 · 47/47 |
+| Ollama `qwen2.5:7b` (Intel Mac, CPU) | 28/30 (93%) | 29/30 (97%) | 평균 약 13초 | 50/50 · 47/47, 회귀 0 |
+
+같은 30문항을 처음부터 끝까지 돌리면, 규칙만으로는 "조금 더 알려 주세요"로 되묻던 질문 6개를 AI를 켰을 때 모두 맞게 답합니다.
+예) "지난주 홍대입구점 손님들 불평한 거" → 지난주 홍대입구점 부정 리뷰, "알바 교육 들었나 확인" → 교육 현황 화면, "청결 상태 나쁜 매장 알려줘" → QSC 하위 매장.
+
+AI는 규칙이 이해 못 한 질문에만 쓰기 때문에(기본 `LLM_ROUTE=fallback`), 대부분의 질문은 지금처럼 바로 답합니다.
 
 ## 구조
 
@@ -50,13 +92,14 @@ tools.py             에이전트 도구 4개: 문서 검색 / 리뷰 집계 / Q
 embed.py             임베딩 검색: 질문 유형 판단(예시 문장과 비교), 문서·메뉴 벡터 캐시(data/.embed_cache)
 compare.py           같은 질문을 키워드 검색 vs 임베딩 검색으로 돌려 나란히 비교
 regression.py        회귀 테스트: 질문별 정답 글자 확인 (임베딩·키워드 모드)
-agent.py             AI 모드(Claude 도구 호출) + 기본 모드(키워드 규칙)
+agent.py             답변 만들기 (규칙 + 임베딩). 이해 못 한 질문만 llm.py로 조건을 받아 다시 처리
+llm.py               AI 연결부: none / ollama / claude 중 선택, 질문 → 조건(JSON)만 받음
 server.py            FastAPI (/api/chat, /api/data)
 web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widget.js)
 ```
 
-핵심 원칙: **AI는 데이터를 직접 만지지 않고, 정해진 도구만 호출합니다.**
-숫자·메뉴 위치는 항상 도구 결과에서 나오고, AI는 질문 이해와 요약·지침 작성만 맡습니다.
+핵심 원칙: **AI는 질문 이해만 하고, 데이터는 보지 않습니다.**
+숫자·메뉴 위치·지침은 항상 서버가 데이터에서 만듭니다.
 
 지역 조회는 `data/shops.json`에 지정한 가상 지역과 리뷰의 매장 ID를 연결해 집계합니다. 홍대점(`ST101`)과 신촌점(`ST102`)에는 가상 리뷰가 각각 3건, 2건 있습니다. 평균 별점은 별점을 남긴 리뷰만 사용하며, AI 스코어는 5점 만점으로 표시합니다.
 
@@ -71,7 +114,7 @@ web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widge
 5. **검색**: 키워드 + 임베딩을 섞어 씁니다. 임베딩 모델은 서버 안에서 돌아가 **데이터가 외부로 나가지 않습니다.**
    문서가 수천 건 이상이 되면 벡터 DB(예: Elasticsearch·OpenSearch의 벡터 검색, pgvector)로 옮깁니다.
    실제 매뉴얼 본문이 들어오면 문단 단위로 잘라 임베딩해야 정확도가 올라갑니다.
-6. **LLM**: 사내 승인 모델로 교체할 수 있도록 LLM 호출은 `agent.py`의 `_claude()` 한 곳에 모여 있습니다.
+6. **LLM**: 사내 승인 모델로 바꿀 수 있도록 AI 호출은 `llm.py` 한 곳에 모여 있고, `LLM_PROVIDER`로 고릅니다.
 
 ## 검색 방식 비교와 임계값 실험
 
@@ -94,7 +137,7 @@ web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widge
 | 홍대점 장사 잘 돼? | ❌ 이해 못 함 | ⚠️ 리뷰 분석은 하지만 홍대점만 골라내지 못함 |
 
 임베딩이 못 하는 것: 날짜 계산('지난달' → 10월은 규칙으로 처리), 부정 표현, 여러 데이터를 엮은 종합 판단.
-이 부분은 LLM(Claude)이 승인되면 보완합니다.
+이 부분은 `LLM_PROVIDER`로 AI를 켜면 질문 이해를 AI가 보완합니다(답변은 여전히 서버가 만듦).
 
 ## 작업 규칙
 
