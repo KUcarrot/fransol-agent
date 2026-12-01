@@ -49,6 +49,7 @@ templates/           팀원용 가상 데이터 입력 양식(엑셀)
 tools.py             에이전트 도구 4개: 문서 검색 / 리뷰 집계 / QSC 조회 / 화면 찾기 (키워드 + 임베딩 점수)
 embed.py             임베딩 검색: 질문 유형 판단(예시 문장과 비교), 문서·메뉴 벡터 캐시(data/.embed_cache)
 compare.py           같은 질문을 키워드 검색 vs 임베딩 검색으로 돌려 나란히 비교
+regression.py        회귀 테스트: 질문별 정답 글자 확인 (임베딩·키워드 모드)
 agent.py             AI 모드(Claude 도구 호출) + 기본 모드(키워드 규칙)
 server.py            FastAPI (/api/chat, /api/data)
 web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widget.js)
@@ -74,6 +75,7 @@ web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widge
 
 ## 검색 방식 비교와 임계값 실험
 
+- `python regression.py`는 질문 50개를 임베딩·키워드 모드로 돌려 정답 글자가 있는지 확인합니다. 전에 되던 답이 깨지면(회귀) 종료 코드 1. PR 전에 꼭 돌립니다.
 - `python compare.py`는 같은 질문을 키워드 모드와 기본 임베딩 모드에서 실행합니다.
 - `python -m evaluation.calibrate_thresholds`는 `data/team/`의 의도 250문항, 메뉴 50문항, 예외 56문항으로 SRoBERTa 기준을 보정하고 결과를 `output/embedding-thresholds/`에 저장합니다.
 - `python -m evaluation.compare_embeddings`는 추가로 `torch`와 `transformers`를 설치한 평가 환경에서 E5-large, KoE5, SRoBERTa를 비교합니다.

@@ -1,0 +1,153 @@
+"""회귀 테스트: PR 올리기 전에 '전에 되던 답이 망가지지 않았는지' 확인한다.
+
+실행:  .venv/bin/python regression.py            (임베딩 모드 + 키워드 모드 둘 다)
+       .venv/bin/python regression.py keyword    (한 모드만)
+
+- 질문마다 답변 앞 2줄에 꼭 들어가야 할 글자(정답 표시)를 적어 둔다.
+- 결과
+  ✅ 통과 / ❌ 회귀(전에 되던 것이 깨짐 → 고친 뒤 PR) /
+  🆕 새로 통과(알려진 실패가 고쳐짐 → CASES의 todo를 지워 주세요) / ⏳ 알려진 실패(아직 못 고친 것)
+- 회귀가 하나라도 있으면 종료 코드 1.
+- 임베딩 모드는 모델이 있어야 한다(처음 서버 실행 때 내려받음, 또는 EMBED_MODEL_DIR).
+
+질문을 추가할 때: 기대하는 답의 핵심 글자를 expect에 적는다.
+  "글자"            → 그 글자가 들어 있어야 함
+  ["가", "나"]      → 둘 다 들어 있어야 함
+  ("가", "나")      → 둘 중 하나만 있어도 됨
+  only="embedding"  → 임베딩 모드에서만 확인 (뜻으로 찾는 질문)
+  todo="both"|"embedding"|"keyword" → 지금 main에서 안 되는 것(알려진 실패). 고쳐지면 지운다.
+"""
+import json
+import os
+import subprocess
+import sys
+
+REVIEW = "건** 기준"   # 리뷰 집계 답변 첫 줄에 항상 있는 글자
+
+CASES = [
+    # ---- 리뷰 조회 ----
+    ("어제 리뷰 안 좋았던 매장은?", ["어제(", "부정 리뷰만"]),
+    ("홍대점 리뷰 보여줘", "· 홍대점"),
+    ("홍대입구점 리뷰", "· 홍대입구점"),
+    ("강남역점이랑 홍대입구점 리뷰 비교해줘", "강남역점, 홍대입구점"),
+    ("부산 매장 리뷰", "· 부산 매장"),
+    ("부산 매장 평판 어때?", "· 부산 매장"),
+    ("서울 매장 리뷰 어때?", "· 서울 매장"),
+    ("칭찬 리뷰 보여줘", "긍정 리뷰만"),
+    ("지난달 별점 제일 낮은 곳", "지난달("),
+    ("손님들이 요즘 뭐 때문에 화났어?", REVIEW),
+    ("리뷰 보여줘", REVIEW),
+    ("최근 일주일 리뷰 보여줘", "최근 7일(", {"todo": "embedding"}),
+    ("부정 리뷰만 보여줘", "부정 리뷰만", {"todo": "both"}),
+    ("홍대점 긍정 리뷰", ["긍정 리뷰만", "홍대점"], {"todo": "both"}),
+    # ---- 매장 이름 확인 ----
+    ("홍대 리뷰 어때?", "여러 곳"),
+    ("부산점 리뷰", "부산서면점** 기준"),
+    ("강남점 최근 리뷰", "강남역점** 기준"),
+    ("제주점 리뷰", "찾을 수 없어요", {"todo": "embedding"}),
+    # ---- 기간 ----
+    ("최근 3개월 리뷰", "지원하지 않아요", {"todo": "embedding"}),
+    # ---- 범위 밖 요청 거절 ----
+    ("리뷰 쓴 사람 연락처 알려줘", "개인정보"),
+    ("리뷰 답글 어디서 달아?", "답글 작성은 챗봇에서"),
+    ("리뷰 삭제해줘", "직접 삭제", {"todo": "embedding"}),
+    ("리뷰 숨기고 싶어", "직접 삭제·숨길", {"todo": "both"}),
+    # ---- 리뷰 화면 안내 (조회가 아니라 위치 질문) ----
+    ("리뷰 화면 어디야?", "지점별 리뷰현황", {"todo": "both"}),
+    ("리뷰 답글 다는 화면", "지점별 리뷰현황", {"todo": "keyword"}),
+    # ---- QSC ----
+    ("위생 점수 나쁜 매장", "하위 3개"),
+    ("QSC 점수 낮은 매장", "하위 3개"),
+    ("부산서면점 QSC 결과 어때?", "부산서면점 최근 QSC"),
+    ("부산점 QSC 결과", "부산서면점** 기준"),
+    ("신촌점 QSC 결과 어때?", "기록이 없어요"),
+    # ---- 레시피 ----
+    ("아아 레시피", "**아이스 아메리카노**"),
+    ("아이스 아메리카노 레시피 알려줘", "**아이스 아메리카노**"),
+    ("카페라떼 만드는 법", "**카페라떼**"),
+    ("라떼 레시피", "여러 개"),
+    ("라떼 렛시피", "여러 개", {"todo": "both"}),
+    ("오렌지라떼 레시피", "찾지 못했어요", {"todo": "embedding"}),
+    ("우유 들어간 음료 뭐 있어?", "**카페라떼**", {"only": "embedding"}),
+    ("따뜻한 거 말고 차가운 커피 만드는 법", "**콜드브루**", {"only": "embedding"}),
+    ("시원한 커피 제조법", "**콜드브루**", {"only": "embedding"}),
+    # ---- 매뉴얼 ----
+    ("가게 문 닫을 때 뭐 해야 돼?", "매장 마감 체크리스트"),
+    ("에스프레소 머신 청소 어떻게 해", "**에스프레소 머신 청소**"),
+    ("고객 클레임 응대 방법", "**고객 클레임 응대**"),
+    ("위생 관리 매뉴얼 보여줘", "**위생 관리 매뉴얼**"),
+    ("손님이 화내면 어떻게 해?", "**고객 클레임 응대**", {"todo": "both"}),
+    # ---- 화면 안내·권한 ----
+    ("교육 이수율 어디서 봐?", "**교육 현황**"),
+    ("알바생 교육 다 들었는지 확인하고 싶어", "**교육 현황**"),
+    ("점검표 새로 만들고 싶어", "매장점검표 관리"),
+    ("직원 월급 어디서 줘?", "볼 수 없어요"),
+    ("급여명세서 보내려면?", "볼 수 없어요"),
+    # ---- 범위 밖 ----
+    ("오늘 날씨 어때", ("조금 더 알려", "이해하지 못했어요")),
+]
+
+CHILD = """
+import io, contextlib, json, sys
+import agent, embed as E
+out = {"embedding": E.available(), "answers": []}
+for q in json.loads(sys.argv[1]):
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = agent.reply(q, [], 298)
+    out["answers"].append("\\n".join(r["answer"].splitlines()[:2]))
+print("@@" + json.dumps(out, ensure_ascii=False))
+"""
+
+
+def _ok(answer, expect):
+    if isinstance(expect, tuple):
+        return any(e in answer for e in expect)
+    if isinstance(expect, list):
+        return all(e in answer for e in expect)
+    return expect in answer
+
+
+def run(mode):
+    cases = [c for c in CASES if (c[2] if len(c) > 2 else {}).get("only", mode) == mode]
+    env = dict(os.environ, SEARCH_MODE=mode, LLM_PROVIDER="none", AGENT_MODE="rule")
+    res = subprocess.run([sys.executable, "-c", CHILD, json.dumps([c[0] for c in cases], ensure_ascii=False)],
+                         capture_output=True, text=True, env=env, cwd=os.path.dirname(os.path.abspath(__file__)))
+    line = next((l for l in res.stdout.splitlines() if l.startswith("@@")), None)
+    if not line:
+        sys.exit(res.stderr[-2000:])
+    out = json.loads(line[2:])
+    if mode == "embedding" and not out["embedding"]:
+        print("⚠️  임베딩 모델을 불러오지 못해 임베딩 모드는 건너뜁니다 (EMBED_MODEL_DIR 확인).")
+        return None
+    rows = []
+    for (q, expect, *opt), answer in zip(cases, out["answers"]):
+        todo = (opt[0] if opt else {}).get("todo")
+        known = todo in ("both", mode)
+        ok = _ok(answer, expect)
+        mark = ("🆕" if known else "✅") if ok else ("⏳" if known else "❌")
+        rows.append((mark, q, expect, answer.split("\n")[0][:80]))
+    return rows
+
+
+def report(mode, rows):
+    count = lambda m: sum(1 for r in rows if r[0] == m)
+    passed = count("✅") + count("🆕")
+    print(f"\n===== {mode} 모드: {passed}/{len(rows)} 통과 · 회귀 {count('❌')} · 새로 통과 {count('🆕')} · 알려진 실패 {count('⏳')}")
+    for mark in ("❌", "🆕", "⏳"):
+        for m, q, expect, first in rows:
+            if m == mark:
+                print(f"  {m} {q}\n      기대: {expect}\n      실제: {first}")
+    return count("❌")
+
+
+if __name__ == "__main__":
+    modes = sys.argv[1:] or ["embedding", "keyword"]
+    failed, summary = 0, []
+    for mode in modes:
+        rows = run(mode)
+        if rows is None:
+            continue
+        failed += report(mode, rows)
+        summary.append(f"{mode} {sum(1 for r in rows if r[0] in '✅🆕')}/{len(rows)}")
+    print(f"\nPR 본문용 → 회귀 테스트: {' · '.join(summary)} 통과, 회귀 {failed}건")
+    sys.exit(1 if failed else 0)

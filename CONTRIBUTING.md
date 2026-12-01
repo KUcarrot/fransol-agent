@@ -43,11 +43,21 @@ git switch main && git pull && git switch -c feat/작업이름
 git switch main && git pull && git branch -D 브랜치이름
 ```
 
+### PR 올리기 전 회귀 테스트
+
+```bash
+.venv/bin/python regression.py
+```
+
+- **임베딩 모드와 키워드 모드를 둘 다** 돌립니다. 한 모드에서만 확인하면 다른 모드에서 깨진 것을 놓칩니다.
+- ❌ 회귀가 있으면 고친 뒤 PR을 올립니다. 🆕 새로 통과한 질문은 `regression.py`의 `todo` 표시를 지웁니다.
+- 새 기능을 만들면 그 기능을 확인하는 질문을 `CASES`에 추가합니다. 아직 안 되는 질문은 `todo`로 남깁니다.
+
 ### PR 본문에 꼭 적을 것
 
 | 바꾼 것 | 적을 내용 |
 |---|---|
-| 검색·질문 분류 로직 (`tools.py`, `embed.py`, `agent.py`) | `python compare.py` 결과. 정답률이 떨어지지 않았는지 확인 |
+| 검색·질문 분류 로직 (`tools.py`, `embed.py`, `agent.py`, `normalize.py`) | `python regression.py` 마지막 줄(PR 본문용). **회귀 0건이어야 머지** |
 | 데이터 형식 (`data/*.json`의 칸 이름·값) | 바뀐 칸 목록. 다른 팀원 코드가 같은 칸을 쓰기 때문 |
 | 메뉴 지도 (`data/menu_map.json`) | 추가·삭제한 메뉴와 역할(roles) |
 | 화면 (`web/`) | 바뀐 화면 스크린샷 (더미 데이터 화면만) |
