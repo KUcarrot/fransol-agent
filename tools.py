@@ -850,6 +850,22 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
     return []
 
 
+_PRIVATE_GENERIC = re.compile(r"\(.*?\)|\d+|가맹점|매장|매뉴얼|레시피|가이드|문서|관리")
+
+
+def private_document(query):
+    """비공개 문서 이름(일부)을 말하면 그 문서, 아니면 None. '원가 정책 문서 열어줘' → 2027 가맹점 원가 정책 (내부)"""
+    q = _norm(query)
+    for kind, rows in _DOCUMENT_ROWS.items():
+        for row in rows:
+            if row["is_public"]:
+                continue
+            core = _norm(_PRIVATE_GENERIC.sub(" ", row["title"]))
+            if len(core) >= 3 and core in q:
+                return {"kind": kind, "title": row["title"]}
+    return None
+
+
 # ---------------- 도구 2: 리뷰 집계 ----------------
 _TOPIC_TEXT = {category: re.compile(pattern) for category, pattern in N.REVIEW_TOPICS}
 

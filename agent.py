@@ -521,6 +521,11 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     refusal = N.find_refusal(msg)
     if refusal:
         return {"answer": refusal, "mode": "rule", "intent": "refusal (normalize)"}
+    private = T.private_document(msg)
+    if private:   # 비공개 문서 이름 일부로 물어도 내용 대신 비공개 안내
+        kind = "레시피라" if private["kind"] == "recipe" else "문서라"
+        return {"answer": f"**{private['title']}**은(는) **비공개 {kind}** 내용을 안내할 수 없어요.\n"
+                          "공개 여부를 바꾸거나 담당자에게 문의해 주세요.", "mode": "rule", "intent": "- (private document)", "role": role}
     vague = _vague_answer(msg, n, brand_id)
     if vague:
         return {"answer": vague, "mode": "rule", "intent": "- (vague)", "role": role}
