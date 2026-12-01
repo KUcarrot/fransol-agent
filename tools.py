@@ -1049,18 +1049,23 @@ def literal_menu(query):
     for menu in MENU:
         name = re.sub(r"^\[\d단계\]\s*", "", menu["name"])
         names = [_norm(word) for word in (name, *menu["keywords"])]
-        length = max(
-            (len(word) for word in names if word == n or (len(word) >= 3 and not word.isascii() and word in n)),
-            default=0,
-        )
+        hits = [(n.rfind(word) + len(word), len(word)) for word in names
+                if word == n or (len(word) >= 3 and not word.isascii() and word in n)]
         title_words = [_norm(word) for word in name.split()]
         if len(title_words) > 1 and all(word in n for word in title_words):
-            length = max(length, len(_norm(name)))
-        if length:
-            matches.append((length, menu))
-    matches.sort(key=lambda item: -item[0])
+            hits.append((max(n.rfind(word) + len(word) for word in title_words), len(_norm(name))))
+        if hits:
+            end, length = max(hits, key=lambda h: (h[1], h[0]))
+            matches.append((length, end, menu))
+    matches.sort(key=lambda item: (-item[0], -item[1]))
+    if len(matches) > 1:
+        # 겹치지 않는 두 낱말이면 뒤에 오는 말이 찾는 대상 ('가맹 계약서 템플릿' → 템플릿)
+        later = max(matches, key=lambda item: item[1])
+        first = matches[0]
+        if later is not first and later[1] - later[0] >= first[1]:
+            return later[2]
     if matches and (len(matches) == 1 or matches[0][0] > matches[1][0]):
-        return matches[0][1]
+        return matches[0][2]
     return None
 
 
