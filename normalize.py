@@ -318,9 +318,15 @@ _TYPOS = (
 )
 
 
+# 초성으로 줄여 쓴 핵심 단어 (따로 떨어진 말일 때만): '라떼 ㄹㅅㅍ' → '라떼 레시피'
+_CHOSUNG_WORDS = {"ㄹㅅㅍ": "레시피", "ㅁㄴㅇ": "매뉴얼", "ㅁㄴㅇㄹ": "매뉴얼", "ㄹㅂ": "리뷰", "ㅎㄱ": "후기"}
+_CHOSUNG = re.compile(r"(?<![\u3131-\u318e])(" + "|".join(sorted(_CHOSUNG_WORDS, key=len, reverse=True)) + r")(?![\u3131-\u318e])")
+
+
 def fix_typos(text):
-    """'레시ㅣ' → '레시피', '메뉴얼' → '매뉴얼'. 고칠 것이 없으면 그대로 돌려준다."""
-    t = _STRAY_JAMO.sub("", text or "")
+    """'레시ㅣ' → '레시피', '메뉴얼' → '매뉴얼', 'ㄹㅅㅍ' → '레시피'. 고칠 것이 없으면 그대로 돌려준다."""
+    t = _CHOSUNG.sub(lambda m: _CHOSUNG_WORDS[m.group(1)], text or "")
+    t = _STRAY_JAMO.sub("", t)
     for pattern, word in _TYPOS:
         t = pattern.sub(word, t)
     return t.strip() if t.strip() else (text or "")

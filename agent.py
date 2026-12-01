@@ -17,6 +17,8 @@ import tools as T
 # fallback: 규칙이 이해하지 못한 질문만 AI에 묻는다 (기본) / always: 모든 질문을 AI가 먼저 이해한다
 LLM_ROUTE = os.environ.get("LLM_ROUTE", "fallback")
 MODE = "rule" if L.PROVIDER_NAME == "none" else "llm"
+# '어디서 봐?'와 같은 뜻으로 화면 사용법을 묻는 말 (띄어쓰기 없앤 기준)
+HOWTO_WORDS = ("보는법", "보는방법", "확인하는법", "확인하는방법", "확인방법", "조회하는법", "조회하는방법", "조회방법")
 UNSURE_PREFIXES = ("어떤 작업을 원하시는지", "질문을 이해하지 못했어요", "어떤 프랜솔 화면을 찾으시나요")
 
 
@@ -207,11 +209,11 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     if intent:
         is_where, how = intent == "screen", "llm"
     elif query_vector is not None and E.MODEL_NAME == E.SROBERTA:
-        location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", "확인하고싶", "보내려면")
+        location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", "확인하고싶", "보내려면", *HOWTO_WORDS)
         is_where = any(word in n for word in location_words)
         intent, how = _sroberta_intent(msg, n, is_where, query_vector)
     else:
-        is_where = any(word in n for word in ("어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶"))
+        is_where = any(word in n for word in ("어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶", *HOWTO_WORDS))
         intent, how = _intent(msg, query_vector=query_vector, use_embedding=query_vector is not None)
     if how == "clarify":
         hit = T.search_docs(msg, "manual", brand_id, role=role, query_vector=query_vector, allow_uncertain_intent=True)
