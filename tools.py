@@ -168,6 +168,10 @@ def resolve_date_range(text):
     # '최근 N일' = 오늘을 포함해 N일 (시작일·종료일 모두 포함이라 시작은 오늘 - (N-1)일)
     if "한달" in t or "30일" in t:
         return TODAY - timedelta(days=29), TODAY, "최근 30일"
+    m = _RECENT_DAYS.search(t)
+    if m and 1 <= int(m.group(1)) <= 366:
+        days = int(m.group(1))
+        return TODAY - timedelta(days=days - 1), TODAY, f"최근 {days}일"
     months = _month_range(t)
     if months:
         return months
@@ -177,7 +181,7 @@ def resolve_date_range(text):
 # '9월', '10~11월', '10월부터 11월까지' (띄어쓰기 없앤 문장 기준).
 # '10월 3주차', '10월 마지막 날', '11월 25일'처럼 달 안의 특정 날짜는 여기서 다루지 않는다(미지원 기간 안내).
 _MONTH_RANGE = re.compile(r"(\d{1,2})월?(?:~|-|부터)(\d{1,2})월(?:까지)?")
-_MONTH_ONE = re.compile(r"(?<!\d)(\d{1,2})월(?!(?:제)?\d|마지막|첫날|말|초|중순)")
+_MONTH_ONE = re.compile(r"(?<!\d)(\d{1,2})월(?!(?:제)?\d|마지막|첫|둘째|셋째|넷째|다섯째|말|초|중순)")
 
 
 def _month_start(month):
@@ -194,7 +198,9 @@ def _month_end(month):
 _MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})월(\d{1,2})일")
 _MONTH_LAST = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:마지막날|마지막일|말일)")
 _MONTH_FIRST = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:첫날|첫째날)")
-_MONTH_WEEK = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:제)?(\d)(?:주차|째주|번째주)")
+_MONTH_WEEK = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:제)?(\d|첫|둘|셋|넷|다섯|마지막)(?:주차|째주|번째주|째주차|주)(?!년)")
+_WEEK_ORDINAL = {"첫": 1, "둘": 2, "셋": 3, "넷": 4, "다섯": 5}
+_RECENT_DAYS = re.compile(r"(?:최근|지난)(\d{1,3})일(?!차)")
 _RECENT_WEEKS = re.compile(r"(?:최근|지난)(\d{1,2})주(?!차|째)")
 _RECENT_YEARS = re.compile(r"최근(?:(\d)|일|한)년")
 # 공휴일 연휴 (더미 데이터 연도 기준)
@@ -225,12 +231,17 @@ def _special_range(t):
         day = _month_start(int(m.group(1)))
         return day, day, f"{day.month}월 첫날"
     m = _MONTH_WEEK.search(t)
-    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 6:
+    if m and 1 <= int(m.group(1)) <= 12:
         first = _month_start(int(m.group(1)))   # 1주차 = 1일이 들어 있는 주 (월~일), 달 안으로 자름
-        start = max(first - timedelta(days=first.weekday()) + timedelta(weeks=int(m.group(2)) - 1), first)
+        last_day = date(first.year + (first.month == 12), first.month % 12 + 1, 1) - timedelta(days=1)
+        if m.group(2) == "마지막":
+            start = max(last_day - timedelta(days=last_day.weekday()), first)
+            return start, min(last_day, TODAY), f"{first.month}월 마지막 주"
+        week = _WEEK_ORDINAL.get(m.group(2)) or int(m.group(2))
+        start = max(first - timedelta(days=first.weekday()) + timedelta(weeks=week - 1), first)
         end = min(start + timedelta(days=6 - start.weekday()), _month_end(first.month))
-        if start.month == first.month and start <= end:
-            return start, end, f"{first.month}월 {m.group(2)}주차"
+        if 1 <= week <= 6 and start.month == first.month and start <= end:
+            return start, end, f"{first.month}월 {week}주차"
     m = _RECENT_WEEKS.search(t)
     if m and 1 <= int(m.group(1)) <= 52:
         weeks = int(m.group(1))

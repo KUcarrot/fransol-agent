@@ -230,7 +230,8 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
     if keyword == "review" and (_REVIEW_LOOKUP.match(normalized)
                                 or any(word in normalized for word in ("매장", "지점", "고객", "손님", "프랜솔"))
                                 or T.find_shop(msg) or T.find_unknown_shop(msg) or N.review_topic(msg)
-                                or T.resolve_date_range(msg)[2] != "최근 7일"):   # 기간을 말한 리뷰 질문
+                                or T.resolve_date_range(msg)[2] != "최근 7일"   # 기간을 말한 리뷰 질문
+                                or N.review_filters(msg)):   # 플랫폼·별점·답글 같은 리뷰 조건을 말한 질문
         return keyword, "keyword"
     if keyword == "qsc" and ("qsc" in normalized or "매장점검" in normalized or T.find_shop(msg)
                              or ("매장" in normalized and any(word in normalized for word in ("위생점수", "청결점수", "심사점수")))
@@ -764,6 +765,20 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
         resolved = _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector)
         if resolved:
             return resolved
+        compare = [name for name in T.find_shops(msg) if name in T.SHOP_NAMES]
+        if len(compare) > 1:   # '판교점이랑 수원역점 QSC 비교' → 매장별 최근 점검을 나란히
+            lines = [f"**{' vs '.join(compare)} 최근 QSC 점검 비교**"]
+            for name in compare:
+                found = T.get_qsc_results(name, brand_id)["results_lowest_first"]
+                if not found:
+                    lines.append(f"- **{name}** 점검 기록 없음")
+                    continue
+                r = found[0]
+                cats = " / ".join(f"{k} {v}" for k, v in r["by_category"].items())
+                lines.append(f"- **{name}** 총점 **{r['total']}점** ({r['date']}) · {cats}"
+                             + ("" if r["improvement_done"] else " · 개선조치 미완료"))
+            lines.append(_link("QSC 대시보드 열기", T.path_for("qsc_dashboard", brand_id)))
+            return {"answer": "\n".join(lines), "mode": "rule"}
         shop = T.find_shop(msg)
         region = None if shop else next(iter(T.find_review_regions(msg)), None)
         if not shop:

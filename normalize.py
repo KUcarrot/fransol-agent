@@ -102,6 +102,7 @@ UNSUPPORTED_PERIOD = re.compile(
     r"(?:(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*)?(?:제\s*)?\d{1,2}\s*주차"
     r"|\d{1,2}\s*월\s*(?:마지막(?:\s*주)?|첫날)"
     r"|(?:최근\s*)?\d+\s*(?:주|개월|달)|(?:최근\s*)?(?:\d+|일|한)\s*년(?!\s*\d)|주말|올해|연휴|월\s*마지막|첫날"
+    r"|분기|상반기|하반기|(?:첫|둘|셋|넷|다섯)째\s*주"
 )
 
 
@@ -142,7 +143,7 @@ def review_filters(text):
         filters["exclude_sentiment"] = "부정"
     elif sentiment := has_filter(text):
         filters["sentiment"] = sentiment[0]
-    platform = re.search(r"(?:네이버|카카오(?:맵)?)(?=\s*(?:플레이스|리뷰|후기|부정|긍정|별점|에서|의|만|$))", text)
+    platform = re.search(r"(?:네이버|카카오(?:맵)?)(?=\s*(?:플레이스|리뷰|후기|부정|긍정|별점|평점|에서|에|의|만|쪽|으로|로|$))", text)
     if platform:
         filters["platform"] = "네이버" if platform.group() == "네이버" else "카카오맵"
     rating = re.search(r"(?<![\d.])(?:별점\s*)?([1-5])\s*점\s*(이하|이상|(?=리뷰|후기)|$)", text)
@@ -181,7 +182,7 @@ def review_topic(text):
 # ---------------- QSC 질문 종류 ----------------
 # 'QSC 하위 매장' 외에 평균·횟수·점수 변화를 묻는 표현. 순서 중요: 횟수 → 평균 → 변화.
 QSC_STAT_PATTERNS = [
-    ("count", r"몇\s*(?:번|회|건)|횟수|건수"),
+    ("count", r"몇\s*(?:번|회|건)|횟수|건수|(?:점검|심사|qsc|QSC)\S*\s*(?:있었|했어|했나|했니|진행|받았|나왔)"),
     ("average", r"평균"),
     ("change", r"변화|추이|올랐|오른|올라간|좋아진|개선된|내렸|내려간|떨어|하락|나빠진|상승|높아진|낮아진|달라졌|차이"),
 ]
