@@ -158,16 +158,39 @@ def review_filters(text):
 QSC_STAT_PATTERNS = [
     ("count", r"몇\s*(?:번|회|건)|횟수|건수"),
     ("average", r"평균"),
-    ("change", r"변화|추이|올랐|오른|내렸|내려간|떨어|하락|상승|높아진|낮아진|달라졌|차이"),
+    ("change", r"변화|추이|올랐|오른|올라간|좋아진|개선된|내렸|내려간|떨어|하락|나빠진|상승|높아진|낮아진|달라졌|차이"),
 ]
+
+
+# 'QSC'라는 말 없이 점수 이름으로 묻는 QSC 질문 ('청결 점수 떨어진 곳'). 띄어쓰기를 없앤 문장에서 찾는다.
+QSC_SCORE_WORDS = ("qsc점수", "점검점수", "심사점수", "평가점수", "위생점수", "청결점수", "서비스점수", "품질점수", "맛점수")
+# 영역 이름 → QSC 영역 코드 (Q 품질 · S 서비스 · C 청결)
+QSC_CATEGORY_WORDS = [("C", r"청결|위생"), ("S", r"서비스|응대"), ("Q", r"품질|맛")]
+
+
+def qsc_score_question(text):
+    """점수 이름(점검 점수·청결 점수 등)이 있으면 True."""
+    t = re.sub(r"\s+", "", (text or "").lower())
+    return any(word in t for word in QSC_SCORE_WORDS)
+
+
+def qsc_category(text):
+    """'청결 점수'처럼 영역을 말하면 'C'/'S'/'Q', 아니면 None(총점)."""
+    t = text or ""
+    if not re.search(r"점수", t):
+        return None
+    for code, pattern in QSC_CATEGORY_WORDS:
+        if re.search(pattern + r"\s*점수", t):
+            return code
+    return None
 
 
 def qsc_change_direction(text):
     """점수 변화 질문의 방향: 'down'(떨어진), 'up'(오른), 'big'(차이 큰), 없으면 None."""
     t = text or ""
-    if re.search(r"떨어|내렸|내려간|하락|낮아진", t):
+    if re.search(r"떨어|내렸|내려간|하락|낮아진|나빠진", t):
         return "down"
-    if re.search(r"올랐|오른|상승|높아진", t):
+    if re.search(r"올랐|오른|올라간|상승|높아진|좋아진|개선된", t):
         return "up"
     if re.search(r"차이\s*(?:가\s*)?(?:큰|많이)|크게\s*(?:변|바뀐)|많이\s*(?:변|바뀐)", t):
         return "big"

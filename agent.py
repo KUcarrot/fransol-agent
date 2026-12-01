@@ -140,7 +140,7 @@ def _intent(msg, *, query_vector=None, use_embedding=True):
     # 리뷰 신호 단어는 normalize.REVIEW_WORDS(공통 동의어 표)에서 온다.
     if any(w in n for w in N.REVIEW_WORDS):
         return "review", "keyword"
-    if any(w in n for w in ["qsc", "점검", "심사", "청결점수", "위생점수"]):
+    if any(w in n for w in ["qsc", "점검", "심사"]) or N.qsc_score_question(msg):
         return "qsc", "keyword"
     if "만드는" in n or "만들어" in n:
         return "recipe", "keyword"
@@ -180,7 +180,8 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
                                 or T.find_shop(msg) or T.find_unknown_shop(msg)):
         return keyword, "keyword"
     if keyword == "qsc" and ("qsc" in normalized or "매장점검" in normalized or T.find_shop(msg)
-                             or ("매장" in normalized and any(word in normalized for word in ("위생점수", "청결점수", "심사점수")))):
+                             or ("매장" in normalized and any(word in normalized for word in ("위생점수", "청결점수", "심사점수")))
+                             or (N.qsc_score_question(msg) and N.qsc_stat(msg))):
         return keyword, "keyword"
     if any(word in normalized for word in ("레시피", "렛시피")) or (keyword == "recipe" and any(
         T._score(msg, [recipe["title"], *recipe["aliases"]]) >= 6 for recipe in T.RECIPES
@@ -282,6 +283,8 @@ def _qsc_stat_answer(msg, region, brand_id):
             label = "전체 기간"
     st = T.get_qsc_stats(str(d1) if d1 else None, str(d2) if d2 else None, region=region, brand_id=brand_id)
     scope = f"{region} 매장" if region else "전체 매장"
+    cat = N.qsc_category(msg)  # '청결 점수'면 청결(C) 점수로, 아니면 총점으로
+    score_name = f"{T.CAT_NAME[cat]} 점수" if cat else "총점"
     short = lambda d: f"{d.month}/{d.day}"
     period = f"{label.split('(')[0]}({short(d1)}~{short(d2)})" if d1 else label
     note = f"\n\n**{scope}** 기준이에요. 점검 데이터는 {st['data_from']}부터 있어요."
@@ -291,7 +294,8 @@ def _qsc_stat_answer(msg, region, brand_id):
     if stat == "count":
         body = f"**{period}** {scope} QSC 점검은 **{st['count']}건**이에요 ({st['shop_count']}개 매장)."
     elif stat == "average":
-        body = f"**{period}** {scope} QSC 점검 {st['count']}건의 평균 총점은 **{st['average']}점**이에요."
+        average = st["category_average"][cat] if cat else st["average"]
+        body = f"**{period}** {scope} QSC 점검 {st['count']}건의 평균 {score_name}{_josa(score_name, '은', '는')} **{average}점**이에요."
     else:
         if d1 is None:  # 기간 언급이 없으면 매장별 가장 최근 점검만
             latest = {}
@@ -300,6 +304,10 @@ def _qsc_stat_answer(msg, region, brand_id):
             changes = list(latest.values())
         else:
             changes = st["changes"]
+        if cat:  # 영역 점수로 바꿔서 비교
+            changes = [dict(c, total=c["by_category"][cat],
+                            previous_total=c["previous_by_category"][cat] if c["previous_by_category"] else None)
+                       for c in changes]
         diff_of = lambda c: c["total"] - c["previous_total"] if c["previous_total"] is not None else 0
         # '떨어진'은 떨어진 매장만, '오른'은 오른 매장만, '차이 큰'은 변화가 큰 순으로
         direction = N.qsc_change_direction(msg)
@@ -312,10 +320,11 @@ def _qsc_stat_answer(msg, region, brand_id):
         else:
             changes = sorted(changes, key=diff_of)
         head = (f"**{scope}별 최근 점검**" if d1 is None else f"**{period}** {scope} 점검")
-        label_of = {"down": "점수가 떨어진 매장", "up": "점수가 오른 매장", "big": "점수 변화가 큰 순"}
+        name = f"{T.CAT_NAME[cat]} 점수" if cat else "점수"
+        label_of = {"down": f"{name}가 떨어진 매장", "up": f"{name}가 오른 매장", "big": f"{name} 변화가 큰 순"}
         if direction in ("down", "up") and not changes:
             return {"answer": f"{head}에서 {label_of[direction]}은 없어요." + note + link, "mode": "rule"}
-        what = f"{label_of[direction]}이에요" if direction else "지난 점검 대비 점수 변화예요"
+        what = f"{label_of[direction]}이에요" if direction else f"지난 점검 대비 {name} 변화예요"
         lines = [f"{head} 기준 {what} ({len(changes)}건)."]
         for c in changes:
             if c["previous_total"] is None:

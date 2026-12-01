@@ -707,11 +707,15 @@ def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=298):
     for q in rows:
         prev = sorted((p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]), key=lambda p: p["date"])
         changes.append({"shop": q["shop"], "date": q["date"], "total": q["total"],
+                        "by_category": q["by_category"],
                         "previous_date": prev[-1]["date"] if prev else None,
-                        "previous_total": prev[-1]["total"] if prev else None})
+                        "previous_total": prev[-1]["total"] if prev else None,
+                        "previous_by_category": prev[-1]["by_category"] if prev else None})
     all_dates = sorted(q["date"] for q in QSC)
     return {"count": len(rows), "shop_count": len({q["shop"] for q in rows}),
             "average": round(sum(q["total"] for q in rows) / len(rows), 1) if rows else None,
+            "category_average": {k: round(sum(q["by_category"][k] for q in rows) / len(rows), 1)
+                                 for k in CAT_NAME} if rows else {},
             "changes": changes, "data_from": all_dates[0] if all_dates else None,
             "screen_path": path_for("qsc_dashboard", brand_id)}
 
