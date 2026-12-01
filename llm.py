@@ -4,8 +4,10 @@
   LLM_PROVIDER=ollama   내 PC에서 도는 무료 AI (Ollama). 질문이 PC 밖으로 나가지 않음
   LLM_PROVIDER=claude   Claude API (ANTHROPIC_API_KEY 필요)
 
-AI가 하는 일은 '질문 이해' 하나뿐이다. 질문 문장만 받아 아래 형식의 JSON을 돌려준다.
-    {"intent": "review", "shops": ["강남역점"], "region": "", "period": "어제", "sentiment": "부정", "query": ""}
+AI가 하는 일은 '질문 이해' 하나뿐이다. 가린 질문 문장만 받아 아래 형식의 JSON을 돌려준다.
+    "어제 [매장1] 불만 리뷰" → {"intent": "review", "shops": ["[매장1]"], "region": "", "period": "어제", "sentiment": "부정", "query": ""}
+보내기 전에 mask.py가 매장명·이름·전화·이메일·주소·긴 번호를 기호로 가리고, 받은 뒤 서버 안에서 되돌린다.
+가린 뒤에도 번호·'@'가 남으면 AI에 보내지 않는다 (애매하면 보내지 않음).
 답변 문장·숫자·링크는 서버(agent.py + tools.py)가 데이터에서 직접 만든다.
 그래서 AI에는 리뷰 본문·점수 같은 조회 결과가 절대 가지 않는다.
 
@@ -14,6 +16,8 @@ AI가 하는 일은 '질문 이해' 하나뿐이다. 질문 문장만 받아 아
 import json
 import os
 import urllib.request
+
+import mask as M
 
 INTENTS = ["review", "qsc", "recipe", "manual", "screen", "unknown"]
 PERIODS = ["", "오늘", "어제", "그제", "이번 주", "지난주", "이번 달", "지난달", "최근 7일", "최근 30일"]
@@ -44,19 +48,23 @@ intent (하나만)
 - unknown: 위에 해당하지 않음
 
 나머지 칸 (해당 없으면 빈 값)
-- shops: 질문에 적힌 매장 이름을 적힌 글자 그대로. 지역명이 붙은 매장 이름도 자르지 않는다. 예: "부산서면점"(O), "서면점"(X)
+- shops: 질문에 나온 매장. 매장 기호([매장1])나 적힌 매장 이름을 그대로
 - region: 매장 이름 없이 지역으로 묶어 물을 때만 지역명. 예: "서울 매장" → "서울". 매장 이름 속 지역명은 넣지 않는다
 - period: 질문에 기간 표현이 있을 때만, 정해진 값 중 하나. '지난주'는 "지난주", '최근 일주일'은 "최근 7일", '한 달'은 "최근 30일". 기간 표현이 없으면 ""
 - sentiment: 부정 리뷰만(불만·안 좋은)이면 "부정", 긍정 리뷰만(칭찬·좋은)이면 "긍정"
 - query: recipe·manual이면 메뉴·문서 이름, screen이면 하려는 일을 짧게. 예: "아이스 아메리카노", "교육 이수율 확인", "점검표 만들기"
 
+질문 속 [매장1], [이름1], [전화1], [주소1], [번호1] 같은 기호는 가려 둔 정보다.
+- 매장 기호는 shops에 기호 그대로 넣는다. 예: ["[매장1]"]
+- 기호를 풀거나 새로 지어내지 않는다.
+
 질문에 없는 내용을 지어내지 않는다."""
 
 EXAMPLES = [
-    ("어제 강남역점 불만 리뷰 있었어?",
-     {"intent": "review", "shops": ["강남역점"], "region": "", "period": "어제", "sentiment": "부정", "query": ""}),
-    ("지난주 대구동성로점 칭찬 후기",
-     {"intent": "review", "shops": ["대구동성로점"], "region": "", "period": "지난주", "sentiment": "긍정", "query": ""}),
+    ("어제 [매장1] 불만 리뷰 있었어?",
+     {"intent": "review", "shops": ["[매장1]"], "region": "", "period": "어제", "sentiment": "부정", "query": ""}),
+    ("지난주 [매장1] 칭찬 후기",
+     {"intent": "review", "shops": ["[매장1]"], "region": "", "period": "지난주", "sentiment": "긍정", "query": ""}),
     ("부산 쪽 매장 손님 반응 어때",
      {"intent": "review", "shops": [], "region": "부산", "period": "", "sentiment": "", "query": ""}),
     ("위생 점수 제일 낮은 데가 어디야",
@@ -166,9 +174,15 @@ def _clean(raw):
 
 
 def understand(question):
-    """질문 → {intent, shops, region, period, sentiment, query}. AI가 없거나 실패하면 None.
-    AI에는 질문 문장만 보낸다 (대화 기록·조회 결과는 보내지 않음)."""
+    """질문 → (조건, 보낸 정보).
+    조건: {intent, shops, region, period, sentiment, query} (가렸던 글자는 되돌린 상태). AI가 없거나 보내지 않았으면 None.
+    보낸 정보: {"masked": AI에 보낸 가린 질문, "sent": 보냈는지} — 로그·화면에는 이것만 쓴다.
+    AI에는 가린 질문 문장만 보낸다 (대화 기록·조회 결과·기호 짝은 보내지 않음)."""
     p = provider()
     if p is None:
-        return None
-    return _clean(p.complete_json(SYSTEM, EXAMPLES, question))
+        return None, None
+    masked, mapping = M.mask(question)
+    if not M.is_safe(masked):
+        return None, {"masked": masked, "sent": False, "reason": "가린 뒤에도 번호·이메일이 남아 AI에 보내지 않음"}
+    parsed = _clean(p.complete_json(SYSTEM, EXAMPLES, masked))
+    return (_clean(M.unmask(parsed, mapping)) if parsed else None), {"masked": masked, "sent": True}

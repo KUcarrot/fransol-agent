@@ -3,6 +3,9 @@
 실행:  .venv/bin/uvicorn server:app --port 8082
 접속:  http://localhost:8082
 """
+import datetime as dt
+import json
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -13,6 +16,7 @@ from pydantic import BaseModel
 import agent
 import embed as E
 import llm as L
+import mask as M
 import tools as T
 
 app = FastAPI(title="FranSOL AI Agent Prototype")
@@ -26,9 +30,27 @@ class ChatIn(BaseModel):
     role: str = T.DEFAULT_ROLE   # staff=본사직원, master=본부 마스터
 
 
+# 질문 기록: 가린 질문만 저장한다 (원래 질문·기호 짝은 저장하지 않음). QUESTION_LOG=off 로 끔.
+QUESTION_LOG = os.environ.get("QUESTION_LOG", str(Path(__file__).parent / "output" / "question_log.jsonl"))
+
+
+def _log_question(message, out):
+    if QUESTION_LOG.lower() == "off":
+        return
+    sent = (out.get("llm") or {}).get("sent") or {}
+    row = {"time": dt.datetime.now().isoformat(timespec="seconds"), "question": M.mask(message)[0],
+           "mode": out.get("mode"), "intent": out.get("intent"), "ai_sent": bool(sent.get("sent"))}
+    Path(QUESTION_LOG).parent.mkdir(parents=True, exist_ok=True)
+    with open(QUESTION_LOG, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
 @app.post("/api/chat")
 def chat(body: ChatIn):
-    return agent.reply(body.message.strip(), body.history, body.brand_id, body.role)
+    message = body.message.strip()
+    out = agent.reply(message, body.history, body.brand_id, body.role)
+    _log_question(message, out)
+    return out
 
 
 @app.get("/api/info")

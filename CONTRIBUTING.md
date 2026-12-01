@@ -61,6 +61,7 @@ git switch main && git pull && git branch -D 브랜치이름
 | 바꾼 것 | 적을 내용 |
 |---|---|
 | 검색·질문 분류 로직 (`tools.py`, `embed.py`, `agent.py`, `normalize.py`) | `python regression.py` 마지막 줄(PR 본문용). **회귀 0건이어야 머지** |
+| AI·마스킹 (`llm.py`, `mask.py`) | `python -m evaluation.mask_test` 결과. **유출 0건이어야 머지**. AI를 바꿨으면 `python -m evaluation.llm_eval` 표도 |
 | 데이터 형식 (`data/*.json`의 칸 이름·값) | 바뀐 칸 목록. 다른 팀원 코드가 같은 칸을 쓰기 때문 |
 | 메뉴 지도 (`data/menu_map.json`) | 추가·삭제한 메뉴와 역할(roles) |
 | 화면 (`web/`) | 바뀐 화면 스크린샷 (더미 데이터 화면만) |

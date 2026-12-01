@@ -31,19 +31,19 @@ def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
     if N.find_unsupported_period(message):
         return out   # 미지원 기간은 AI가 '최근 7일' 등으로 바꾸지 않게 규칙 답변 그대로
     try:
-        parsed = L.understand(message)
+        parsed, sent = L.understand(message)
     except Exception as e:  # AI 연결 실패 → 규칙 답변 그대로
         out["llm"] = {"provider": L.PROVIDER_NAME, "error": type(e).__name__}
         return out
     rewritten = _rewrite(parsed) if parsed else None
     if not rewritten:
-        out["llm"] = {"provider": L.PROVIDER_NAME, "parsed": parsed}
+        out["llm"] = {"provider": L.PROVIDER_NAME, "sent": sent, "parsed": parsed}
         return out
     out2 = _rule(rewritten, brand_id, role, intent=parsed["intent"])
     if out2["answer"].startswith(UNSURE_PREFIXES) and not unsure:
         return out   # AI 조건으로도 못 찾으면 원래 규칙 답변
     out2["mode"] = "llm"
-    out2["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "parsed": parsed, "rewritten": rewritten}
+    out2["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": sent, "parsed": parsed, "rewritten": rewritten}
     return out2
 
 

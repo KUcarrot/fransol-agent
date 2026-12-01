@@ -60,6 +60,12 @@ python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
 ```
 
 - AI에 보내지 않는 것: 대화 기록, 리뷰 본문·점수 같은 조회 결과, 매장 목록.
+- **보내기 전에 가립니다 (`mask.py`)**: 매장명·사람 이름·전화·이메일·주소·7자리 이상 번호를 `[매장1]`, `[이름1]`, `[전화1]`, `[이메일1]`, `[주소1]`, `[번호1]`로 바꿔 보내고, AI 답 속 기호는 서버 안에서 되돌립니다. 기호와 원래 글자의 짝은 메모리에만 두고 저장하지 않습니다.
+  ```
+  "강남역점 김민수 점장 010-1234-5678 연락처"  →  AI에는 "[매장1] [이름1] 점장 [전화1] 연락처"
+  ```
+- **애매하면 보내지 않습니다**: 가린 뒤에도 7자리 이상 숫자(한글로 쓴 번호 포함)나 `@`가 남으면 AI에 보내지 않고 규칙 답변을 씁니다.
+- **질문 기록은 가린 질문만** `output/question_log.jsonl`에 남깁니다 (원래 질문·기호 짝은 남기지 않음). `QUESTION_LOG=off`로 끌 수 있습니다.
 - AI 답이 정해진 형식(`llm.py`의 `SCHEMA`)을 벗어나면 버리고 규칙 답변을 씁니다.
 - 새 AI를 붙이려면 `llm.py`에 `complete_json()`을 가진 클래스 하나를 만들고 `PROVIDERS`에 등록합니다.
 
@@ -68,12 +74,13 @@ python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
 ```bash
 LLM_PROVIDER=ollama .venv/bin/python -m evaluation.llm_eval     # 질문 30개 이해 정확도 → output/llm_eval_*.md
 LLM_PROVIDER=ollama .venv/bin/python regression.py --llm        # AI를 켠 상태로 회귀 테스트
+.venv/bin/python -m evaluation.mask_test                         # 마스킹: 개인정보 30문항 유출 0건, 일반 질문 그대로인지
 ```
 
 | AI | 질문 이해 (30문항, 모든 칸 정답) | 질문 유형 | 응답 시간 | 회귀 테스트 |
 |---|---|---|---|---|
 | 없음 (규칙 + 임베딩) | - | - | 즉시 | 50/50 · 47/47 |
-| Ollama `qwen2.5:7b` (Intel Mac, CPU) | 28/30 (93%) | 29/30 (97%) | 평균 약 13초 | 50/50 · 47/47, 회귀 0 |
+| Ollama `qwen2.5:7b` (Intel Mac, CPU), 가린 질문으로 | 28/30 (93%) | 29/30 (97%) | 평균 약 11초 | 50/50 · 47/47, 회귀 0 |
 
 같은 30문항을 처음부터 끝까지 돌리면, 규칙만으로는 "조금 더 알려 주세요"로 되묻던 질문 6개를 AI를 켰을 때 모두 맞게 답합니다.
 예) "지난주 홍대입구점 손님들 불평한 거" → 지난주 홍대입구점 부정 리뷰, "알바 교육 들었나 확인" → 교육 현황 화면, "청결 상태 나쁜 매장 알려줘" → QSC 하위 매장.
@@ -93,7 +100,8 @@ embed.py             임베딩 검색: 질문 유형 판단(예시 문장과 비
 compare.py           같은 질문을 키워드 검색 vs 임베딩 검색으로 돌려 나란히 비교
 regression.py        회귀 테스트: 질문별 정답 글자 확인 (임베딩·키워드 모드)
 agent.py             답변 만들기 (규칙 + 임베딩). 이해 못 한 질문만 llm.py로 조건을 받아 다시 처리
-llm.py               AI 연결부: none / ollama / claude 중 선택, 질문 → 조건(JSON)만 받음
+llm.py               AI 연결부: none / ollama / claude 중 선택, 가린 질문 → 조건(JSON)만 받음
+mask.py              AI에 보내기 전 매장명·이름·전화·이메일·주소·번호를 기호로 가리고 되돌림
 server.py            FastAPI (/api/chat, /api/data)
 web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widget.js)
 ```

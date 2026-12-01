@@ -70,7 +70,7 @@ def main():
     for q, want in CASES:
         t = time.time()
         try:
-            got, err = L.understand(q), ""
+            got, err = L.understand(q)[0], ""
         except Exception as e:  # noqa: BLE001
             got, err = None, type(e).__name__
         times.append(time.time() - t)
