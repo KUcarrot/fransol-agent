@@ -39,6 +39,9 @@ def _follow_up(message, history):
     if len(history) < 2 or history[-1].get("role") != "assistant" or history[-2].get("role") != "user":
         return message
     asked, answer = history[-2].get("content") or "", history[-1].get("content") or ""
+    shop = re.search(r"^\*\*(.+?)\*\*의 무엇을 볼까요", answer)
+    if shop and len(message.strip()) <= 12:   # '홍대점' → (리뷰·QSC 중?) → '리뷰'  ⇒  '홍대점 리뷰'
+        return f"{shop.group(1)} {message.strip()}"
     if not any(p in answer for p in ("어느 매장을 찾으시나요", "이런 지점을 찾으시나요")):
         return message
     candidates = [line[2:].strip() for line in answer.splitlines() if line.startswith("- ")]
@@ -157,6 +160,7 @@ def _intent(msg, *, query_vector=None, use_embedding=True):
 
 _REVIEW_LOOKUP = re.compile(
     r"^(?:(?:오늘|어제|그제)(?:들어온)?|이번주|지난주|이번달|지난달|지난일주일|최근(?:일주일|\d+일|\d+주|\d+개월)|"
+    r"\d{1,2}월(?:\d{1,2}일)?(?:(?:~|-|부터)\d{1,2}월(?:까지)?)?(?:에)?|"
     r"(?:네이버|카카오(?:맵)?|긍정|부정(?:아닌)?|답글안단|답글없는))*"
     r"(?:리뷰|후기|(?:평균)?(?:별점|평점))(?!등록|관리화면)"
 )
@@ -195,6 +199,32 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
     return (intent, f"embedding {similarity:.2f}") if E.passes_gate(scores, "intent") else (None, "clarify")
 
 
+_TOPIC_WORDS = ("리뷰", "후기", "별점", "평점", "평판", "qsc", "점검", "점수", "레시피", "매뉴얼", "화면", "메뉴", "어디")
+
+
+def _what_to_show(msg, n):
+    """매장 이름만 쓰거나('홍대점') '우리 매장 상태 어때?'처럼 무엇을 볼지 없는 질문이면 되묻는 문장, 아니면 None."""
+    if any(word in n for word in _TOPIC_WORDS):
+        return None
+    bare = re.sub(r"(?:은|는|이|가|요|이요|[?!.~])+$", "", n)
+    shop = T.SHOP_TERMS.get(bare)
+    if shop:
+        return (f"**{shop}**의 무엇을 볼까요? 리뷰·QSC 점검 결과 중에서 말씀해 주세요.\n"
+                f"- {shop} 리뷰\n- {shop} QSC 결과")
+    if re.search(r"(?:우리|그|이|저)(?:매장|가게|지점).{0,4}(?:상태|어때|어떄|어떤가|왜그래|괜찮)", n):
+        return "어떤 걸 볼까요? 리뷰·QSC 점검 결과 중에서 말씀해 주세요. (예: 최근 7일 리뷰, QSC 점수 낮은 매장)"
+    return None
+
+
+def _review_order(n):
+    """리뷰 집계 정렬: 'most'(리뷰 많은 순), 'best'(별점 높은 순), None(기본: 나쁜 순)."""
+    if re.search(r"(?:제일|가장)?많(?:이|은|았|던)", n):
+        return "most"
+    if "안좋" not in n and re.search(r"좋은|좋았던|높은|최고|잘하는|잘된", n):
+        return "best"
+    return None
+
+
 def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     """intent를 주면(AI가 판단한 질문 유형) 유형 판단을 건너뛰고 그 유형으로 답한다."""
     n = T._norm(msg)
@@ -202,6 +232,9 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     refusal = N.find_refusal(msg)
     if refusal:
         return {"answer": refusal, "mode": "rule", "intent": "refusal (normalize)"}
+    choice = _what_to_show(msg, n)
+    if choice:
+        return {"answer": choice, "mode": "rule", "intent": "- (what to show)"}
     asked = N.find_unsupported_period(msg)
     if asked and N.review_signal(msg) and T.resolve_date_range(msg)[2] == "최근 7일":
         return {"answer": f"'{asked}' 기간 조회는 아직 지원하지 않아요. 어제·이번 주·이번 달·최근 30일 중에서 말씀해 주세요.",
@@ -356,9 +389,16 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
         if region and region not in T.REVIEW_REGIONS:
             return {"answer": f"**{region}** 지역에 등록된 매장을 찾을 수 없어요. 조회할 지역이나 매장명을 확인해 주세요.", "mode": "rule"}
         filters = N.review_filters(msg)
+        if "칭찬" in n and "sentiment" not in filters and "exclude_sentiment" not in filters:
+            filters["sentiment"] = "긍정"   # '칭찬 많이 받은 매장' = 긍정 리뷰 기준 ('리뷰' 단어가 없어도)
         st = T.get_review_stats(str(d1), str(d2), brand_id=brand_id, region=region, shops=shops or None,
                                 **filters)
         ranking = st["worst_first"]
+        order_by = _review_order(n)
+        if order_by == "most":
+            ranking = sorted(ranking, key=lambda r: -r["reviews"])
+        elif order_by == "best":
+            ranking = sorted(ranking, key=lambda r: (r["avg_rating"] is None, -(r["avg_rating"] or 0), -r["avg_ai_score"]))
         scope = " · ".join(filter(None, (f"{region} 매장" if region else "", ", ".join(shops))))
         descriptions = {"sentiment": "{} 리뷰만", "exclude_sentiment": "{} 리뷰 제외", "platform": "{}만",
                         "rating": "별점 {}점", "rating_min": "별점 {}점 이상", "rating_max": "별점 {}점 이하",
@@ -371,6 +411,10 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
         order = "별점이 있는 매장부터 평균 별점이 낮은 순이에요."
         if ranking[0]["avg_rating"] is None:
             order = "평균 AI 스코어가 낮은 매장 순이에요."
+        if order_by == "most":
+            order = "리뷰가 많은 매장 순이에요."
+        elif order_by == "best":
+            order = "별점이 있는 매장부터 평균 별점이 높은 순이에요."
         heading = " · ".join(filter(None, (f"**{label}({st['period']}) 리뷰 {st['total_reviews']}건** 기준", filter_note, scope)))
         if re.search(r"(?:별점|평점)평균|평균(?:별점|평점)", n) and not re.search(r"비교|높|낮|순위|가장|각각|순으로", n):
             average = (f"평균 별점 **★{st['avg_rating']:.2f}** ({st['rated_count']}건)"
@@ -391,7 +435,7 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
             if r["sample_negative"]:
                 lines.append(f"   - \"{r['sample_negative'][0]}\"")
         worst = ranking[0]
-        if worst["top_issues"] and worst["avg_rating"] is not None and worst["avg_rating"] < 3.5:
+        if order_by != "best" and worst["top_issues"] and worst["avg_rating"] is not None and worst["avg_rating"] < 3.5:
             guide = REVIEW_GUIDE.get(worst["top_issues"][0])
             if guide:
                 advice, manual = guide
@@ -463,7 +507,13 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
             h = hits[0]
             sizes = ", ".join(h.get("sizes_unavailable", []))
             size_note = f" {sizes} 사이즈별 기준도 확인할 수 없어요." if sizes else ""
-            return {"answer": f"**{h['title']}**의 {h['variant_unavailable']} 제조법은 등록된 자료에서 찾지 못했어요.{size_note}", "mode": "rule"}
+            lines = [f"**{h['title']}**의 {h['variant_unavailable']} 제조법은 등록된 자료에서 찾지 못했어요.{size_note}"]
+            base = next((r for r in T.RECIPES if r["title"] == h["title"] and r["is_public"]), None)
+            if base:   # 등록된 기본 레시피는 같이 보여준다 (사용자가 바로 참고할 수 있게)
+                lines += ["", f"등록된 **{base['title']}** 기본 레시피예요.", "재료: " + ", ".join(base["ingredients"])]
+                lines += [f"{i}. {step}" for i, step in enumerate(base["steps"], 1)]
+                lines.append(_link("레시피 화면에서 보기", T.path_for("recipe", brand_id, keyword=base["title"], id=base["id"])))
+            return {"answer": "\n".join(lines), "mode": "rule"}
         if hits and hits[0].get("private"):
             h = hits[0]
             return {"answer": f"**{h['title']}**은(는) **비공개 {'레시피라' if h['kind'] == 'recipe' else '매뉴얼이라'}** 내용을 안내할 수 없어요.\n"

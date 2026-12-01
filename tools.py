@@ -164,7 +164,49 @@ def resolve_date_range(text):
     # '최근 N일' = 오늘을 포함해 N일 (시작일·종료일 모두 포함이라 시작은 오늘 - (N-1)일)
     if "한달" in t or "30일" in t:
         return TODAY - timedelta(days=29), TODAY, "최근 30일"
+    months = _month_range(t)
+    if months:
+        return months
     return TODAY - timedelta(days=6), TODAY, "최근 7일"   # '최근 일주일'·기간 언급 없음
+
+
+# '9월', '10~11월', '10월부터 11월까지' (띄어쓰기 없앤 문장 기준).
+# '10월 3주차', '10월 마지막 날', '11월 25일'처럼 달 안의 특정 날짜는 여기서 다루지 않는다(미지원 기간 안내).
+_MONTH_RANGE = re.compile(r"(\d{1,2})월?(?:~|-|부터)(\d{1,2})월(?:까지)?")
+_MONTH_ONE = re.compile(r"(?<!\d)(\d{1,2})월(?!(?:제)?\d|마지막|첫날|말|초|중순)")
+
+
+def _month_start(month):
+    year = TODAY.year if month <= TODAY.month else TODAY.year - 1
+    return date(year, month, 1)
+
+
+def _month_end(month):
+    start = _month_start(month)
+    nxt = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    return min(nxt - timedelta(days=1), TODAY)
+
+
+_MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})월(\d{1,2})일")
+
+
+def _month_range(t):
+    m = _MONTH_DAY.search(t)
+    if m and 1 <= int(m.group(1)) <= 12:
+        try:
+            day = _month_start(int(m.group(1))).replace(day=int(m.group(2)))
+            return day, day, f"{day.month}월 {day.day}일"
+        except ValueError:
+            pass
+    m = _MONTH_RANGE.search(t)
+    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 12:
+        a, b = int(m.group(1)), int(m.group(2))
+        return _month_start(a), _month_end(b), f"{a}~{b}월"
+    m = _MONTH_ONE.search(t)
+    if m and 1 <= int(m.group(1)) <= 12:
+        month = int(m.group(1))
+        return _month_start(month), _month_end(month), f"{month}월"
+    return None
 
 
 SHOP_TERMS = {_norm(name): name for name in SHOP_NAMES}
@@ -182,9 +224,11 @@ REGION_ALIASES = {
 REGION_LABELS = "|".join(re.escape(label) for label in sorted(REGION_ALIASES, key=len, reverse=True))
 REGION_CONTEXT = r"(?:매장|지점|가맹점|리뷰|후기|별점|평점|평판)"
 REGION_SUFFIX = r"(?:특별자치도|특별자치시|특별시|광역시|시|도)?"
+# '부산에서 지난달 리뷰'처럼 지역과 리뷰 사이에 기간이 끼어도 지역으로 본다 (띄어쓰기 없앤 문장 기준)
+REGION_PERIODS = r"(?:어제|오늘|그제|지난주|이번주|저번주|지난달|이번달|저번달|최근\d+일|최근일주일|최근한달)"
 REGION_PATTERN = re.compile(
     rf"({REGION_LABELS}){REGION_SUFFIX}"
-    rf"(?=(?:지역|권역|에있는|에서|의)?{REGION_CONTEXT}|(?:과|와|이랑|랑|및|또는|[·/,])(?:{REGION_LABELS}))"
+    rf"(?=(?:지역|권역|에있는|에서|의)?{REGION_PERIODS}?{REGION_CONTEXT}|(?:과|와|이랑|랑|및|또는|[·/,])(?:{REGION_LABELS}))"
 )
 
 
@@ -901,15 +945,22 @@ def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=No
         allowed = {menu["id"]: menu for menu in MENU if can_see(menu, role)}
         scores = {key: value for key, value in raw.items() if key in allowed}
         if not E.passes_gate(scores, "menu"):
-            return {"uncertain": True}
+            # 뜻으로는 확신이 없어도 메뉴 이름·키워드가 질문에 분명히 있으면 그 메뉴로 답한다 ('노무 화면 어디야?')
+            words = _keyword_screens(query, brand_id, limit, role, emb={}, minimum=MENU_KEYWORD_FALLBACK)
+            return words or {"uncertain": True}
         best = max(scores, key=scores.get)
         return [_menu_result(allowed[best], query, brand_id)][:limit]
+    return _keyword_screens(query, brand_id, limit, role, emb=_emb_scores("menu", _menu_texts, query, query_vector))
 
+
+MENU_KEYWORD_FALLBACK = 2.0   # 임베딩이 확신하지 못할 때 키워드만으로 답할 최소 점수
+
+
+def _keyword_screens(query, brand_id, limit, role, emb, minimum=1.5):
     scored = []
-    emb = _emb_scores("menu", _menu_texts, query, query_vector)
     for m in MENU:
         s = _kw(_score(query, [m["name"], *m["keywords"]]) + 0.5 * _score(query, [m["desc"]]), emb) + emb.get(m["id"], 0)
-        if s > 1.5:
+        if s > minimum:
             scored.append((s, m))
     scored.sort(key=lambda x: -x[0])
     denied = None
