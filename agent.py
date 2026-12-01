@@ -22,7 +22,34 @@ UNSURE_PREFIXES = ("어떤 작업을 원하시는지", "질문을 이해하지 �
 
 def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
     """role: 로그인한 사용자 역할 (staff=본사직원, master=본부 마스터). 권한 없는 메뉴는 안내하지 않는다.
-    history는 받지만 AI에는 보내지 않는다 (질문 한 문장만 보냄)."""
+    history는 바로 앞 되묻기에 짧게 답한 경우('홍대점')에만 쓰고, AI에는 보내지 않는다 (질문 한 문장만 보냄)."""
+    asked = message
+    message = _follow_up(N.fix_typos(message), history or [])
+    out = _answer(message, brand_id, role)
+    if message != asked:
+        out["understood_as"] = message
+    return out
+
+
+def _follow_up(message, history):
+    """바로 앞 답이 매장 후보를 되물은 것이고 사용자가 후보 이름만 답했으면 앞 질문에 이어 붙인다.
+    예) '홍대 리뷰 어때?' → (홍대입구점/홍대점 중 어느 매장?) → '홍대점'  ⇒  '홍대점 리뷰 어때?'"""
+    if len(history) < 2 or history[-1].get("role") != "assistant" or history[-2].get("role") != "user":
+        return message
+    asked, answer = history[-2].get("content") or "", history[-1].get("content") or ""
+    if not any(p in answer for p in ("어느 매장을 찾으시나요", "이런 지점을 찾으시나요")):
+        return message
+    candidates = [line[2:].strip() for line in answer.splitlines() if line.startswith("- ")]
+    pick = re.sub(r"(?:이요|요|으로|로|[?!.\s])+$", "", message.strip())
+    if pick not in candidates:
+        return message
+    word = re.search(r"\*\*(.+?)\*\*", answer)
+    if word and word.group(1) in asked:
+        return asked.replace(word.group(1), pick, 1)
+    return f"{pick} {asked}"
+
+
+def _answer(message, brand_id, role):
     out = _rule(message, brand_id, role)
     if MODE == "rule":
         return out

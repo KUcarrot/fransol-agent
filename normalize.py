@@ -279,3 +279,20 @@ def coffee_type(subject):
         return None
     temperature = "cold" if match["cold"] else "hot" if match["hot"] else None
     return match["family"], temperature
+
+
+# ---------------- 오타 정리 ----------------
+# 입력 중 남은 자모(ㅣ, ㅋ 등)와 자주 틀리는 핵심 단어를 질문 이해 전에 고친다.
+_STRAY_JAMO = re.compile(r"[ㄱ-ㆎ]")
+_TYPOS = (
+    (re.compile(r"(?<!프)(?:레|래)(?:시|쉬|서)(?:피|퓌)?(?![가-힣])"), "레시피"),   # 레시ㅣ→레시, 래시피, 레서피
+    (re.compile(r"(?:메|매)(?:뉴|누)(?:얼|엘|알)(?![가-힣])"), "매뉴얼"),        # 메뉴얼, 매뉴엘
+)
+
+
+def fix_typos(text):
+    """'레시ㅣ' → '레시피', '메뉴얼' → '매뉴얼'. 고칠 것이 없으면 그대로 돌려준다."""
+    t = _STRAY_JAMO.sub("", text or "")
+    for pattern, word in _TYPOS:
+        t = pattern.sub(word, t)
+    return t.strip() if t.strip() else (text or "")
