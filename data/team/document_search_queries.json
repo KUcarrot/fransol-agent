@@ -105,5 +105,18 @@
   {"id":"R54","kind":"recipe","question":"무카페인 차가운 커피 레시피","expected":null},
   {"id":"R55","kind":"recipe","question":"찬 솔 커피 레시피","expected":null},
   {"id":"M51","kind":"manual","question":"커피머신 청소할 때 전원 기판 분리하는 법","expected":null},
-  {"id":"M52","kind":"manual","question":"커피 기계 청소할 때 전원 기판 분리하는 법","expected":null}
+  {"id":"M52","kind":"manual","question":"커피 기계 청소할 때 전원 기판 분리하는 법","expected":null},
+  {"id":"M53","kind":"manual","question":"가게 오늘 닫을 때 시재는 어떻게 맞춰","expected":{"id":2,"mode":"embedding","evidence":"POS 마감·시재 정산"}},
+  {"id":"M54","kind":"manual","question":"아침에 커피 머신은 얼마 동안 예열해야 해","expected":{"id":1,"mode":"embedding","evidence":"에스프레소 머신 예열 30분"}},
+  {"id":"M55","kind":"manual","question":"행주를 무슨 색으로 구분해서 써야 해?","expected":{"id":3,"mode":"embedding","evidence":"행주는 용도별 색 구분"}},
+  {"id":"M56","kind":"manual","question":"고객이 환불을 요구하면 누가 승인해?","expected":{"id":6,"mode":"embedding","evidence":"환불은 점장 승인"}},
+  {"id":"M57","kind":"manual","question":"배달 음료가 안 새게 캐리어에 어떻게 고정해?","expected":{"id":9,"mode":"embedding","evidence":"음료는 실링 후 캐리어 고정"}},
+  {"id":"M58","kind":"manual","question":"제빙기 전원 기판 분리 절차 알려줘","expected":null},
+  {"id":"M59","kind":"manual","question":"위생 매뉴얼 보여줘","expected":3},
+  {"id":"M60","kind":"manual","question":"위생 점검 자동화 매뉴얼 보여줘","expected":null},
+  {"id":"M61","kind":"manual","question":"도마는 소독액에 얼마나 담가야 해?","expected":{"id":3,"mode":"embedding"},"answer_contains":["항목을 특정하지 못했어요","본문 전체예요","손 세척 30초"],"answer_excludes":["**근거 항목**"]},
+  {"id":"M62","kind":"manual","question":"도마를 찬물로 소독해도 돼?","expected":{"id":3,"mode":"embedding"},"answer_contains":["항목을 특정하지 못했어요","본문 전체예요","열탕 소독"],"answer_excludes":["**근거 항목**"]},
+  {"id":"M63","kind":"manual","question":"에스프레소 머신 예열은 몇 분인가요?","expected":{"id":1,"mode":"embedding"},"answer_contains":["에스프레소 머신 예열 30분"],"answer_excludes":["-18℃"]},
+  {"id":"M64","kind":"manual","question":"제빙기 내부는 얼마나 자주 세척해?","expected":{"id":3,"mode":"embedding"},"answer_contains":["주 1회 제빙기 내부 세척"],"answer_excludes":["손 세척 30초"]},
+  {"id":"M65","kind":"manual","question":"제빙기 세척은 몇 초 하는 거야?","expected":{"id":3,"mode":"embedding"},"answer_contains":["항목을 특정하지 못했어요","본문 전체예요","손 세척 30초"],"answer_excludes":["**근거 항목**"]}
 ]

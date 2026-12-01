@@ -426,6 +426,115 @@ def document_scores(query_vector, kind):
     return {row["id"]: raw[row["id"]] for row in rows if row["is_public"]}
 
 
+_BODY_GENERIC_WORDS = {"가게", "매장", "업무", "마감", "오픈", "관리", "확인", "청소", "세척", "절차", "처리", "기준"}
+
+
+_MANUAL_DETAIL_TYPES = (
+    ("희석 비율·농도", r"희석|희석비|배합비|농도|몇\s*배|비율|\d\s*%", r"\d+(?:\.\d+)?\s*%|\d+\s*[:：]\s*\d+"),
+    ("횟수·주기", r"몇\s*(?:번|회)|얼마나\s*자주|주기|빈도|며칠에\s*한\s*번", r"(?:일|주|월|년)\s*\d+\s*회|\d+\s*(?:일|주|개월)마다"),
+    ("온도", r"몇\s*도|온도.{0,10}(?:기준|얼마|몇)|\d\s*(?:℃|°C)", r"\d\s*(?:℃|°C)"),
+    ("시간", r"얼마\s*동안|얼마나\s*(?:오래|담가|예열)|몇\s*(?:초|분|시간)|소요\s*시간|\d+\s*(?:초|분|시간)(?![가-힣])",
+     r"\d+(?:\.\d+)?\s*(?:초|분|시간)(?![가-힣])"),
+)
+_MANUAL_MATERIAL = re.compile(r"소독액|소독제|락스|알코올|찬물|냉수|뜨거운\s*물|열탕")
+
+
+# 같은 단위라도 다른 작업에 적힌 값은 근거로 사용하지 않는다.
+_MANUAL_ACTIONS = (
+    r"예열", r"소독", r"세척|청소|닦", r"기록|기입", r"보관", r"희석", r"대기", r"분해|분리",
+)
+
+
+def _body_common_words(query_words, item):
+    words = set(re.findall(r"[가-힣]{2,}", item)) - _BODY_GENERIC_WORDS
+    return {word for word in words if any(query_word.startswith(word) for query_word in query_words)}
+
+
+def manual_detail(query, hit, query_vector=None):
+    """관련 매뉴얼을 찾은 뒤, 요청한 종류의 기준을 뒷받침하는 본문 항목을 찾는다."""
+    details = [(label, value) for label, question, value in _MANUAL_DETAIL_TYPES if re.search(question, query)]
+    materials = _MANUAL_MATERIAL.findall(query)
+    if not details and not materials:
+        return None
+
+    label = "·".join([name for name, _ in details] + (["사용 조건"] if materials else []))
+    subject_words = re.findall(r"[가-힣]{2,}", query)
+    actions = [action for action in _MANUAL_ACTIONS if re.search(action, query)]
+    title_matches = {
+        word for word in re.findall(r"[가-힣]{2,}", hit["title"])
+        if any(query_word.startswith(word) for query_word in subject_words)
+    }
+    candidates = []
+    for index, item in enumerate(hit["body"]):
+        common = _body_common_words(subject_words, item)
+        if not all(re.search(value, item) for _, value in details):
+            continue
+        if not all(re.search(action, item) for action in actions):
+            continue
+        # 본문에 작업 대상이 생략된 경우 제목으로 보완하되 같은 작업이 본문에도 있어야 한다.
+        if not common and not (title_matches and actions):
+            continue
+        if not all(_norm(material) in _norm(item) for material in materials):
+            continue
+        candidates.append((len(common), index, item))
+    if not candidates:
+        return label, []
+    if not any(candidate[0] for candidate in candidates):
+        return label, [candidate[2] for candidate in candidates]
+
+    if query_vector is not None and E.MODEL_NAME == E.SROBERTA:
+        scores = _manual_body_index().scores(query_vector)
+        candidates.sort(key=lambda candidate: (candidate[0], scores.get((hit["id"], candidate[1]), -1)), reverse=True)
+    else:
+        candidates.sort(key=lambda candidate: candidate[0], reverse=True)
+    return label, [candidates[0][2]]
+
+
+def _manual_body_index():
+    return E.index("manual_body", lambda: tuple(zip(*(
+        ((row["id"], i), item)
+        for row in MANUALS if row["is_public"]
+        for i, item in enumerate(row["body"])
+    ))))
+
+
+def _manual_body_hit(query, subject, query_vector, brand_id):
+    phase = N.operating_phase(subject)
+    _, separator, task = query.rpartition("때 ")
+    focus = task if separator and len(task.split()) >= 3 and not N.is_checklist_prompt(task) else query
+    if focus != query and not phase:
+        query_vector = E.encode_query(focus)
+    query_words = re.findall(r"[가-힣]{2,}", focus)
+    requested_operations = set(re.findall(r"(?<![가-힣])(?:분해|분리|배선|기판|수리|교체|희석)", focus))
+    manuals = {
+        row["id"]: row for row in MANUALS if row["is_public"]
+        and (not phase or row["category2"] != "오픈·마감" or phase in row["title"])
+    }
+
+    matches = {}
+    for (id_, index), score in _manual_body_index().scores(query_vector).items():
+        if id_ not in manuals:
+            continue
+        item = manuals[id_]["body"][index]
+        if any(operation not in item for operation in requested_operations):
+            continue
+        # 일반적인 절차 표현만 겹치면 본문이 실제 작업을 뒷받침한다고 볼 수 없다.
+        common = _body_common_words(query_words, item)
+        gate = "manual_body_multiple" if len(common) >= 2 else "manual_body"
+        if phase and manuals[id_]["category2"] == "오픈·마감" and focus != query:
+            gate = "manual_body_phased"
+        if not common or not E.passes_gate({id_: score}, gate):
+            continue
+        if id_ not in matches or score > matches[id_][0]:
+            matches[id_] = score, item
+
+    scores = {id_: match[0] for id_, match in matches.items()}
+    if not E.passes_gate(scores, "manual_body_multiple"):
+        return None
+    id_ = max(scores, key=scores.get)
+    return {**_document_hit("manual", manuals[id_], brand_id), "body_evidence": matches[id_][1]}
+
+
 def _ingredient_names(ingredient):
     word = ingredient.partition(" ")[0]
     base = re.sub(r"(?:청|시럽|퓨레|퓌레|파우더|원액|분말|소스)$", "", word)
@@ -537,6 +646,21 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
     if len(matches) > 1:
         return [{"kind": kind, "uncertain": True, "title": subject,
                  "candidates": [row["title"] for _, row in matches if row["is_public"]]}]
+    if requested_kind == "manual" and subject:
+        category_matches = [
+            row for row in MANUALS if row["is_public"]
+            and any(subject == N.document_subject(row[field])[0] for field in ("category1", "category2"))
+        ]
+        # 같은 대분류 안에서는 제목의 독립된 단어와 일치하는 후보를 우선한다.
+        title_matches = [row for row in category_matches if subject in {
+            N.document_subject(word)[0] for word in row["title"].split()
+        }]
+        category_matches = title_matches or category_matches
+        if len(category_matches) == 1:
+            return [_document_hit("manual", category_matches[0], brand_id)]
+        if category_matches:
+            return [{"kind": "manual", "uncertain": True, "title": subject,
+                     "candidates": [row["title"] for row in category_matches]}]
     if kind in ("any", "recipe") and (group := _recipe_group_result(subject, brand_id, sizes)):
         return [group]
 
@@ -606,6 +730,10 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
         if len(ids) == 1:
             row = next(row for row in MANUALS if row["id"] == ids[0])
             return [_document_hit("manual", row, brand_id)]
+    if semantic_manual and query_vector is not None:
+        hit = _manual_body_hit(query, subject, query_vector, brand_id)
+        if hit:
+            return [hit]
     return []
 
 

@@ -40,11 +40,17 @@ def check_documents():
                 assert not hits and not links, (case, hits, answer)
                 counts["keyword_held"] += 1
                 continue
+            if evidence := expected.get("evidence"):
+                assert len(hits) == 1 and evidence in hits[0].get("body_evidence", "") and evidence in answer, (case, hits, answer)
             expected = expected["id"]
         if isinstance(expected, int):
-            assert [hit["id"] for hit in hits] == [expected] and links == [(kind, expected)], (case, hits, answer)
+            assert [hit.get("id") for hit in hits] == [expected] and links == [(kind, expected)], (case, hits, answer)
             if re.search(r"\bR\b", question):
                 assert "R 사이즈별 기준" in answer, (case, answer)
+            for expected_text in case.get("answer_contains", ()):
+                assert expected_text in answer, (case, answer)
+            for unsupported_text in case.get("answer_excludes", ()):
+                assert unsupported_text not in answer, (case, answer)
             counts["linked"] += 1
         elif expected is None:
             assert not hits and not links and "재료:" not in answer, (case, hits, answer)
