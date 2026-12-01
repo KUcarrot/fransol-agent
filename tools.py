@@ -1080,16 +1080,17 @@ def _menu_result(menu, query, brand_id):
 
 
 def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
-    """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다."""
+    """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다.
+    메뉴 이름·구체적인 키워드가 질문에 그대로 있으면 두 모드 모두 그 메뉴 ('QSC 점검표 만들기' → 점검표, QSC 대시보드 아님)."""
+    direct = literal_menu(query)
+    if direct is not None:
+        if can_see(direct, role):
+            return [_menu_result(direct, query, brand_id)][:limit]
+        return {
+            "denied": {"name": direct["name"], "location": direct["group"], "desc": direct["desc"]},
+            "role": ROLE_NAMES.get(role, role), "alternatives": [],
+        }
     if E.MODEL_NAME == E.SROBERTA and E.available():
-        direct = literal_menu(query)
-        if direct is not None:
-            if can_see(direct, role):
-                return [_menu_result(direct, query, brand_id)][:limit]
-            return {
-                "denied": {"name": direct["name"], "location": direct["group"], "desc": direct["desc"]},
-                "role": ROLE_NAMES.get(role, role), "alternatives": [],
-            }
         if query_vector is None:
             query_vector = E.encode_query(query)
         raw = E.index("menu", _menu_texts).scores(query_vector)
