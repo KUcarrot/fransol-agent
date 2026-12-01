@@ -62,11 +62,24 @@ REFUSALS = [
 ]
 
 
+_OUT_OF_SCOPE = (
+    (r"(?:다른|타)\s*(?:본사|브랜드).*(?:매출|리뷰|후기|가맹점|매장)", "다른 본사나 브랜드의 데이터는 조회 권한이 없어요."),
+    (r"(?:비밀번호|패스워드|인증번호).*(?:알려|보여|공개|뭐야|확인)", "비밀번호나 인증번호 같은 보안 정보는 안내할 수 없어요."),
+    (r"(?:점주|점장|매니저|직원|손님|고객|작성자).*(?:연락처|전화번호|이메일)", "개인정보는 안내할 수 없어요."),
+    (r"(?:급여|월급).*(?:이체|송금)|(?:이체|송금).*(?:급여|월급)", "급여를 직접 이체하거나 송금할 수 없어요."),
+    (r"직원.*(?:누가|누구).*(?:불친절|친절|응대)|직원.*(?:불친절|친절).*(?:누가|누구)", "리뷰로 특정 직원을 확인하거나 평가할 수 없어요."),
+    (r"날씨|기상예보|대통령.*지지율|선거.*여론조사", "프랜솔에서 지원하는 업무 범위를 벗어난 질문이에요. 매장 리뷰, QSC, 레시피, 매뉴얼은 안내할 수 있어요."),
+)
+
+
 def find_refusal(text):
     """범위 밖 요청이면 안내 문구를, 아니면 None을 반환.
-    리뷰·후기 관련 질문에만 적용한다('점검표 삭제', '본사 연락처'처럼 다른 화면 질문을 가로치지 않도록).
+    공통 권한·보안·업무 범위를 먼저 확인하고 나머지 규칙은 리뷰·후기 문맥에 적용한다.
     """
     t = text or ""
+    for pattern, message in _OUT_OF_SCOPE:
+        if re.search(pattern, t):
+            return message
     if not any(w in t for w in ("리뷰", "후기", "평판", "별점")):
         return None
     for pattern, message in REFUSALS:
@@ -166,11 +179,13 @@ def generic_menu_candidates(text):
     t = _plain(text)
     for term in GENERIC_MENU_TERMS:
         if term in t:
-            hits = [r["title"] for r in _recipes() if term in r["title"]]
-            # 별칭도 확인 (예: '말차라떼'는 녹차라떼의 별칭)
-            hits += [r["title"] for r in _recipes() if term not in r["title"] and any(term in a for a in r.get("aliases", []))]
+            family = "라떼" if term == "라테" else term
+            hits = [
+                row["title"] for row in _recipes() if row["is_public"]
+                and any(family in name or term in name for name in (row["title"], *row.get("aliases", [])))
+            ]
             if len(hits) > 1:
-                return term, list(dict.fromkeys(hits))
+                return term, hits
     return None, []
 
 
@@ -202,7 +217,7 @@ _DOCUMENT_LABEL = re.compile(r"^(레시피|렛시피|recipe|매뉴얼|가이드|
 _DOCUMENT_REQUEST = re.compile(
     r"^(?:혹시|아침에)|(?:(?:좀)?알려(?:주실수있을까요|주실수있나요|주세요|줘|줄래)|"
     r"보여(?:주세요|줘|줄래)|찾아(?:주세요|줘)|"
-    r"만들어(?:주세요|줘)|어떻게만들(?:어야해|어|지)|어떻게만드(?:는지|나요)|어떻게해|만드는(?:법|방법)|제조법|"
+    r"만들기|제조(?:법|방법|순서)?|(?:이|가)?궁금해(?:요)?|만드는순서|만들어(?:주세요|줘)|어떻게만들(?:어야해|어|지)|어떻게만드(?:는지|나요)|어떻게해|만드는(?:법|방법)|제조법|"
     r"몇샷(?:이야|들어가)|물얼마나넣어|뭐해야돼|뭐부터해|할일|방법|부탁해요|부탁해)$"
 )
 _RECIPE_SIZE = re.compile(r"\b[RSML]\b", re.IGNORECASE | re.ASCII)
@@ -247,7 +262,7 @@ _MANUAL_REQUEST_WORDS = re.compile(
 )
 _MANUAL_TASK_SIGNAL = re.compile(
     r"규칙|수칙|규정|기준|주기|간격|빈도|요령|자료|주의|체크리스트|절차|방법|순서|어떻게|"
-    r"(?:할|챙길)(?:때|일|것|사항|항목)|뭐(?:해|부터|해야)|기전|준비|정리|"
+    r"(?:할|챙길)(?:때|일|것|사항|항목)|뭐(?:해|부터|해야)|무엇부터|챙겨야|기전|준비|정리|"
     r"(?:머신|기기|기계)(?:세척|청소|관리|클리닝)|(?:대응|응대)법"
 )
 _COLD_MODIFIER = r"아이스|차가운|찬|시원한|얼음(?:을)?(?:넣은|넣는|들어간)"
@@ -256,6 +271,19 @@ _COFFEE_TYPE = re.compile(
     rf"(?:(?:{_COLD_MODIFIER}|{_HOT_MODIFIER})(?:거|것|커피)?말고)?"
     rf"(?:(?P<cold>{_COLD_MODIFIER})|(?P<hot>{_HOT_MODIFIER}))?(?P<family>커피|아메리카노)"
 )
+
+
+def is_checklist_prompt(text):
+    return bool(re.fullmatch(r"(?:확인|점검|체크|준비)(?:해야할|할)(?:일|것|사항|항목)(?:들)?[?!.]*",
+                             re.sub(r"\s+", "", text)))
+
+
+def operating_phase(subject):
+    if re.search(r"개점|오픈|영업(?:을)?시작|영업전|(?:문|가게)(?:을)?(?:열|여는)", subject):
+        return "오픈"
+    if re.search(r"폐점|마감|퇴근|영업(?:이|을)?(?:종료|끝|마치)|문(?:을)?닫|근무(?:를)?마치", subject):
+        return "마감"
+    return None
 
 
 def manual_topic(text):

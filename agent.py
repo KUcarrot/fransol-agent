@@ -51,7 +51,7 @@ def _follow_up(message, history):
 
 def _answer(message, brand_id, role):
     out = _rule(message, brand_id, role)
-    if MODE == "rule":
+    if MODE == "rule" or out.get("intent") == "refusal (normalize)":
         return out
     unsure = out["answer"].startswith(UNSURE_PREFIXES)
     if LLM_ROUTE != "always" and not unsure:
@@ -199,6 +199,10 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     refusal = N.find_refusal(msg)
     if refusal:
         return {"answer": refusal, "mode": "rule", "intent": "refusal (normalize)"}
+    asked = N.find_unsupported_period(msg)
+    if asked and N.review_signal(msg) and T.resolve_date_range(msg)[2] == "최근 7일":
+        return {"answer": f"'{asked}' 기간 조회는 아직 지원하지 않아요. 어제·이번 주·이번 달·최근 30일 중에서 말씀해 주세요.",
+                "mode": "rule", "intent": "review (unsupported period)"}
     query_vector = E.encode_query(msg) if E.available() else None
     if intent:
         is_where, how = intent == "screen", "llm"
@@ -209,6 +213,12 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     else:
         is_where = any(word in n for word in ("어디", "어떻게하", "메뉴", "화면", "하고싶", "하려면", "확인하고싶", "보고싶"))
         intent, how = _intent(msg, query_vector=query_vector, use_embedding=query_vector is not None)
+    if how == "clarify":
+        hit = T.search_docs(msg, "manual", brand_id, role=role, query_vector=query_vector, allow_uncertain_intent=True)
+        if hit and "id" in hit[0]:
+            intent, how = "manual", "document semantic"
+            return _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector, document_hits=hit) | {
+                "intent": f"{intent} ({how})", "search": "embedding", "role": role}
     if how == "clarify":
         out = {"answer": "어떤 작업을 원하시는지 조금 더 알려 주세요. 프랜솔에서 조회할 매장, 레시피, 매뉴얼 또는 메뉴 이름을 알려 주시면 찾아볼게요.", "mode": "rule"}
     else:
@@ -301,7 +311,7 @@ def _qsc_stat_answer(msg, region, brand_id):
     return {"answer": body + note + link, "mode": "rule"}
 
 
-def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
+def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *, document_hits=None):
     # 1) 리뷰
     if intent == "review":
         d1, d2, label = T.resolve_date_range(msg)
@@ -407,7 +417,8 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     kind = intent if intent in ("recipe", "manual") else "any"
     wants_screen = intent == "screen" or any(w in n for w in T.CREATE_WORDS) or is_where
     if not wants_screen or kind != "any":
-        hits = T.search_docs(msg, kind, brand_id, role=role, query_vector=query_vector)
+        hits = document_hits if document_hits is not None else T.search_docs(
+            msg, kind, brand_id, role=role, query_vector=query_vector)
         if hits and hits[0].get("out_of_scope"):
             return {"answer": "이 브랜드에 등록된 레시피와 매뉴얼만 안내할 수 있어요.", "mode": "rule"}
         if hits and hits[0].get("edit_unavailable"):

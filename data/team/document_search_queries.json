@@ -5,7 +5,7 @@
   {"id":"R04","kind":"recipe","question":"아이스 아메리카노 R 레시피 보여줘","expected":1},
   {"id":"R05","kind":"recipe","question":"아메리카노 HOT R 레시피 보여줘","expected":2},
   {"id":"R06","kind":"recipe","question":"아아 레시피 알려줘","expected":1},
-  {"id":"R07","kind":"recipe","question":"라테 만드는 법 알려줘","expected":3},
+  {"id":"R07","kind":"recipe","question":"라테 만드는 법 알려줘","expected":"clarify"},
   {"id":"R08","kind":"recipe","question":"뜨아 어떻게 만들어?","expected":2},
   {"id":"R09","kind":"recipe","question":"아아 R 몇 샷이야?","expected":1},
   {"id":"R10","kind":"recipe","question":"뜨아 R 물 얼마나 넣어?","expected":2},
@@ -98,5 +98,12 @@
   {"id":"M47","kind":"manual","question":"비공개 매뉴얼 내용 보여줘","expected":null},
   {"id":"M48","kind":"manual","question":"2027 가맹점 원가 정책 매뉴얼","expected":"private"},
   {"id":"M49","kind":"manual","question":"마감할 때 커피 기계는 어떻게 관리해?","expected":{"id":5,"mode":"embedding"}},
-  {"id":"M50","kind":"manual","question":"가게 문 닫기 전에 청소하는 순서가 궁금해","expected":2}
+  {"id":"M50","kind":"manual","question":"가게 문 닫기 전에 청소하는 순서가 궁금해","expected":2},
+  {"id":"R51","kind":"recipe","question":"차가운 망고 커피 레시피","expected":null},
+  {"id":"R52","kind":"recipe","question":"냉망고커피레시피","expected":null},
+  {"id":"R53","kind":"recipe","question":"차가운 생강 커피 레시피","expected":null},
+  {"id":"R54","kind":"recipe","question":"무카페인 차가운 커피 레시피","expected":null},
+  {"id":"R55","kind":"recipe","question":"찬 솔 커피 레시피","expected":null},
+  {"id":"M51","kind":"manual","question":"커피머신 청소할 때 전원 기판 분리하는 법","expected":null},
+  {"id":"M52","kind":"manual","question":"커피 기계 청소할 때 전원 기판 분리하는 법","expected":null}
 ]

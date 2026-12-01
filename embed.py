@@ -13,7 +13,12 @@ MODEL_NAME = os.environ.get("EMBED_MODEL", SROBERTA)
 CACHE = Path(__file__).parent / "data" / ".embed_cache"
 MODEL_DIR = Path(os.environ.get("EMBED_MODEL_DIR", str(CACHE / "models")))
 SROBERTA_GATES = {"intent": (0.62, 0.16), "menu": (0.70, 0.00),
-                  "recipe": (0.60, 0.06), "manual": (0.60, 0.06)}
+                  "recipe": (0.60, 0.06), "manual": (0.60, 0.06),
+                  "manual_semantic": (0.70, 0.06), "coffee_temperature": (0.70, 0.035),
+                  "temperature_modifier": (0.55, 0.04), "temperature_phrase": (0.70, 0.08),
+                  "manual_intent_recovery": (0.53, 0.04), "manual_recovery": (0.73, 0.09),
+                  "manual_task_recovery": (0.65, 0.06), "manual_phase": (0.65, 0.065)}
+MANUAL_TASK_MIN_SIM = 0.55
 
 
 def passes_gate(scores, stage):
