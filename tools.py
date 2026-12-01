@@ -569,10 +569,14 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
 CAT_NAME = {"Q": "품질(Q)", "S": "서비스(S)", "C": "청결(C)"}
 
 
-def get_qsc_results(shop=None, brand_id=298):
+SHOP_REGION = {s["name"]: s.get("region") for s in SHOPS}
+
+
+def get_qsc_results(shop=None, brand_id=298, region=None):
     latest = {}
     for q in sorted(QSC, key=lambda x: x["date"]):
-        latest[q["shop"]] = q
+        if region is None or SHOP_REGION.get(q["shop"]) == region:
+            latest[q["shop"]] = q
     rows = [latest[shop]] if shop in latest else [] if shop else list(latest.values())
     out = []
     for q in sorted(rows, key=lambda x: x["total"]):
@@ -585,6 +589,26 @@ def get_qsc_results(shop=None, brand_id=298):
                     "improvement_done": q["improved"],
                     "path": path_for("qsc_detail", brand_id, shop=q["shop"])})
     return {"results_lowest_first": out, "screen_path": path_for("qsc_dashboard", brand_id)}
+
+
+def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=298):
+    """기간·지역 안의 QSC 점검 건수, 평균 총점, 매장별 지난 점검 대비 변화. 날짜가 없으면 전체 기간."""
+    rows = sorted(
+        (q for q in QSC
+         if (date_from is None or date_from <= q["date"] <= date_to)
+         and (region is None or SHOP_REGION.get(q["shop"]) == region)),
+        key=lambda x: x["date"])
+    changes = []
+    for q in rows:
+        prev = [p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]]
+        changes.append({"shop": q["shop"], "date": q["date"], "total": q["total"],
+                        "previous_date": prev[-1]["date"] if prev else None,
+                        "previous_total": prev[-1]["total"] if prev else None})
+    all_dates = sorted(q["date"] for q in QSC)
+    return {"count": len(rows), "shop_count": len({q["shop"] for q in rows}),
+            "average": round(sum(q["total"] for q in rows) / len(rows), 1) if rows else None,
+            "changes": changes, "data_from": all_dates[0] if all_dates else None,
+            "screen_path": path_for("qsc_dashboard", brand_id)}
 
 
 # ---------------- 도구 4: 화면 찾기 ----------------

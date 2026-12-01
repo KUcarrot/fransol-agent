@@ -140,6 +140,23 @@ def review_filters(text):
     return filters
 
 
+# ---------------- QSC 질문 종류 ----------------
+# 'QSC 하위 매장' 외에 평균·횟수·점수 변화를 묻는 표현. 순서 중요: 횟수 → 평균 → 변화.
+QSC_STAT_PATTERNS = [
+    ("count", r"몇\s*(?:번|회|건)|횟수|건수"),
+    ("average", r"평균"),
+    ("change", r"변화|추이|올랐|오른|내렸|떨어|달라졌|차이"),
+]
+
+
+def qsc_stat(text):
+    """QSC 질문이 횟수·평균·점수 변화를 물으면 'count'/'average'/'change', 아니면 None."""
+    for kind, pattern in QSC_STAT_PATTERNS:
+        if re.search(pattern, text or ""):
+            return kind
+    return None
+
+
 # 공통 메뉴 조각: 이 조각만으로 질문하면 특정 메뉴 지정이 아니라 종류 질문으로 본다.
 GENERIC_MENU_TERMS = ("라떼", "라테", "아메리카노", "프라페", "스무디", "에이드", "티", "주스")
 
