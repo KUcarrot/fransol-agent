@@ -4,10 +4,28 @@
   const input = document.getElementById("q");
   const history = [];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const UNSURE = ["어떤 작업을 원하시는지", "질문을 이해하지 못했어요", "어떤 프랜솔 화면을 찾으시나요"];
+  let unsure = 0;
   const EXAMPLES = ["아이스 아메리카노 레시피 알려줘", "어제 리뷰가 안 좋았던 매장은?", "QSC 점수 낮은 매장", "교육 이수율 어디서 봐?", "직원 월급 어디서 줘?"];
 
-  document.getElementById("fab").onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) input.focus(); };
-  document.getElementById("close").onclick = () => (panel.hidden = true);
+  // AI 창과 채널톡 창은 같은 자리에 열리므로 한 번에 하나만 연다.
+  // 실제 프랜솔에서는 채널톡 SDK의 ChannelIO('showMessenger') / ChannelIO('hideMessenger')와
+  // onShowMessenger 이벤트로 아래 showAI / showHuman을 연결하면 된다.
+  const fab = document.getElementById("fab"), ctFab = document.getElementById("ctFab"), ctPanel = document.getElementById("ctPanel");
+  function showAI(open) {
+    panel.hidden = !open; fab.classList.toggle("on", open);
+    if (open) { showHuman(false); input.focus(); }
+  }
+  function showHuman(open) {
+    ctPanel.hidden = !open; ctFab.classList.toggle("on", open);
+    if (open) showAI(false);
+  }
+  fab.onclick = () => showAI(panel.hidden);
+  ctFab.onclick = () => showHuman(ctPanel.hidden);
+  document.getElementById("close").onclick = () => showAI(false);
+  document.getElementById("toHuman").onclick = e => { e.preventDefault(); showHuman(true); };
+  document.getElementById("ctToAi").onclick = () => showAI(true);
+  msgs.addEventListener("click", e => { if (e.target.classList.contains("handoff")) showHuman(true); });
   document.getElementById("chips").innerHTML = EXAMPLES.map(e => `<button type="button">${e}</button>`).join("");
   document.getElementById("chips").onclick = e => { if (e.target.tagName === "BUTTON") send(e.target.textContent); };
   document.getElementById("ask").onsubmit = e => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); };
@@ -42,6 +60,14 @@
       const out = await r.json();
       wait.remove(); add("a", out.answer);
       history.push({ role: "user", content: text }, { role: "assistant", content: out.answer });
+      // 두 번 연속 이해하지 못하면 상담원 연결을 권한다.
+      unsure = UNSURE.some(p => out.answer.startsWith(p)) ? unsure + 1 : 0;
+      if (unsure >= 2) {
+        const div = add("a", "원하시는 답을 찾기 어려우시면 상담원에게 물어보세요.");
+        div.insertAdjacentHTML("beforeend", '<button type="button" class="handoff">상담원 연결(채널톡) →</button>');
+        msgs.scrollTop = msgs.scrollHeight;
+        unsure = 0;
+      }
     } catch (e) { wait.remove(); add("a", "서버에 연결하지 못했어요."); }
   }
 })();

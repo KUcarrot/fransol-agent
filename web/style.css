@@ -41,8 +41,29 @@ tr.sel{background:#eef3ff}
 .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
 
 /* ---------- AI 위젯 ---------- */
-.fab{position:fixed;right:28px;bottom:28px;width:60px;height:60px;border-radius:50%;border:0;background:var(--blue);color:#fff;box-shadow:0 6px 20px #2f6bff55;cursor:pointer;z-index:30;display:flex;align-items:center;justify-content:center}
-.fab:hover{background:var(--blue-d)}
+/* 배치: 채널톡 버튼은 오른쪽 아래 구석(right 28px), AI 버튼은 그 왼쪽(60px + 간격 12px).
+   두 창은 버튼 줄 위 같은 자리에 열리고, 한 번에 하나만 열린다. */
+.fab,.ct-fab{position:fixed;bottom:28px;width:60px;height:60px;border-radius:50%;border:0;color:#fff;cursor:pointer;z-index:30;display:flex;align-items:center;justify-content:center}
+.fab{right:100px;background:#1d2b53;box-shadow:0 6px 20px #1d2b5355}
+.fab:hover{background:#121c38}
+.fab b{font-size:19px;letter-spacing:.5px}
+.ct-fab{right:28px;background:#3e7bfa;box-shadow:0 6px 20px #3e7bfa55}
+.ct-fab:hover{background:#2f6bff}
+.fab .fab-close,.ct-fab .fab-close{display:none;font-size:30px;line-height:1}
+.fab.on .fab-open,.ct-fab.on .fab-open{display:none}
+.fab.on .fab-close,.ct-fab.on .fab-close{display:block}
+.fab.on,.ct-fab.on{background:#3a3d45}
+.fab[data-tip]:hover::after,.ct-fab[data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:70px;right:0;white-space:nowrap;background:#24272e;color:#fff;font-size:12px;padding:5px 9px;border-radius:6px}
+.ct-panel{position:fixed;right:28px;bottom:100px;width:400px;height:min(560px,calc(100vh - 130px));background:#2b2d33;color:#e8e9ec;border-radius:16px;box-shadow:0 12px 40px #0004;z-index:30;overflow:hidden;display:flex;flex-direction:column}
+.ct-panel[hidden]{display:none}
+.ct-head{padding:18px 20px;border-bottom:1px solid #3c3f47}
+.ct-head small{display:block;color:#9aa0ad;font-size:12px;margin-top:2px}
+.ct-body{padding:16px 20px;line-height:1.6;font-size:14px;display:flex;flex-direction:column;gap:10px}
+.ct-body p{margin:0}
+.ct-note{background:#363944;border-radius:10px;padding:10px 12px;color:#cfd3dc}
+.ct-to-ai{margin-top:6px;height:42px;border:0;border-radius:10px;background:#1d2b53;color:#fff;font-weight:600;cursor:pointer}
+.handoff{display:block;margin-top:8px;border:1px solid #3e7bfa;color:#3e7bfa;background:#fff;border-radius:8px;padding:7px 10px;font-weight:600;cursor:pointer;text-align:left;width:100%}
+.handoff:hover{background:#3e7bfa;color:#fff}
 .panel{position:fixed;right:28px;bottom:100px;width:400px;height:min(640px,calc(100vh - 130px));background:#fff;border-radius:16px;box-shadow:0 12px 40px #0003;display:flex;flex-direction:column;z-index:30;overflow:hidden}
 .panel[hidden]{display:none}
 .panel-head{display:flex;gap:10px;align-items:center;padding:14px 16px;background:#24272e;color:#fff}
