@@ -69,7 +69,7 @@ def _load_reviews():
 REVIEWS = _load_reviews()
 
 STOP = ["레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는", "만들어", "법", "방법",
-        "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "요", "?", "!"]
+        "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "렛시피", "요", "?", "!"]
 
 
 def _norm(s):
@@ -317,12 +317,40 @@ def _menu_texts():
 # ---------------- 도구 1: 매뉴얼·레시피 검색 ----------------
 # 비공개 문서(공개 여부 = 비공개)는 내용을 돌려주지 않는다.
 # 가장 잘 맞는 문서가 비공개면 {"private": True, 제목만}을 1등으로 돌려줘 '비공개 문서'라고 안내하게 한다.
+# 키워드 히트 없이 임베딩만으로 문서를 답을 때의 최소 점수 (뜻으로 찾는 질문 허용, 없는 메뉴 차단)
+EMB_ONLY_GATE = 0.55
+# 키워드 히트 없이 통과시킬 원 임베딩 유사도 기준 (뜻으로 찾는 질문 최소치)
+EMB_RAW_GATE = 0.60
+
+
+def _emb_raw(query, kind, doc_id, query_vector=None):
+    """문서 1개의 원 임베딩 유사도를 반환. 임베딩이 꺼졌으면 -1."""
+    if not E.available():
+        return -1.0
+    build = _recipe_texts if kind == "recipe" else _manual_texts
+    idx = E.index(kind, build)
+    if query_vector is None:
+        query_vector = E.encode_query(query)
+    raw = idx.scores(query_vector)
+    return raw.get(doc_id, -1.0)
+
 def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
     hits = []
     if kind in ("any", "recipe"):
         emb = _emb_scores("recipe", _recipe_texts, query, query_vector)
         for r in RECIPES:
-            s = _kw(_score(query, [r["title"], *r["aliases"]]), emb) + emb.get(r["id"], 0)
+            kw = _score(query, [r["title"], *r["aliases"]])
+            # 키워드 히트가 있으면 임베딩 합산. 히트가 없거나 잡음(1~2.9점 bigram 겹침)이면,
+            # 질문 자체의 임베딩 유사도가 높을 때만(뜻으로 찾는 질문: '우유 들어간 음료'→카페라떼) 답한다.
+            # '오렌지라떼'처럼 없는 메뉴 이름(잡음 kw + 중간 유사도)은 0점 처리 (동의어 규칙 3)
+            if kw >= 3:
+                s = _kw(kw, emb) + emb.get(r["id"], 0)
+            elif kw == 0:
+                # 키워드 히트가 아예 없으면 뜻으로 찾는 질문일 수 있음: 원 유사도가 충분히 높으면 답한다
+                s = emb.get(r["id"], 0) if _emb_raw(query, "recipe", r["id"], query_vector) >= EMB_RAW_GATE else 0.0
+            else:
+                # 잡음 구간(1~2.9점: 없는 메뉴 이름의 부분 겹침, 예: 오렌지라떼의 '라떼')은 차단
+                s = 0.0
             if s >= 1.5:
                 hits.append((s, {"kind": "recipe", "id": r["id"], "title": r["title"],
                                  "category": f'{r["category1"]} > {r["category2"]}', "label": r["label"],

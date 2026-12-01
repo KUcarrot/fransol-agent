@@ -60,8 +60,15 @@ def _intent(msg, *, query_vector=None, use_embedding=True):
         return "screen", "keyword"
     if "매뉴얼" in n or "가이드" in n:
         return "manual", "keyword"
+    if any(w in n for w in ("화내면", "클레임응대", "고객클레임")):
+        return "manual", "keyword"
     if "레시피" in n or "렛시피" in n:
         return "recipe", "keyword"
+    # 리뷰 내용 조회보다 화면 위치 질문을 우선한다.
+    if any(w in n for w in N.REVIEW_WORDS) and any(
+        w in n for w in ("어디", "화면", "메뉴", "페이지", "링크", "어디서")
+    ):
+        return "screen", "keyword"
     # 리뷰 신호 단어는 normalize.REVIEW_WORDS(공통 동의어 표)에서 온다.
     if any(w in n for w in N.REVIEW_WORDS):
         return "review", "keyword"
@@ -87,9 +94,16 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
     menu = T.literal_menu(msg)
     if keyword is None and menu and any(T._norm(term) == normalized for term in (menu["name"], *menu["keywords"])):
         return "screen", "keyword"
+    if keyword == "manual":
+        return "manual", "keyword"
     if any(word in normalized for word in ("매뉴얼", "가이드", "가게문닫", "매장문닫", "매장열기전", "영업마감때")):
         return "manual", "keyword"
-    if keyword == "review" and (any(word in normalized for word in ("매장", "지점", "고객", "손님", "프랜솔")) or T.find_shop(msg)):
+    if keyword == "review":
+        # '리뷰 답글 다는 화면', '리뷰 화면 어디야'처럼 위치를 묻는 질문은 화면 안내로 (동근님 회귀)
+        location_words = ("어디", "화면", "메뉴", "페이지", "링크", "어디서")
+        if any(word in normalized for word in location_words):
+            return "screen", "keyword"
+        # '최근 3개월 리뷰'처럼 리뷰 단어만으로도 리뷰 조회로 본다 (기간·매장 조건은 뒤에서 처리)
         return keyword, "keyword"
     if keyword == "qsc" and ("qsc" in normalized or "매장점검" in normalized or T.find_shop(msg)
                              or ("매장" in normalized and any(word in normalized for word in ("위생점수", "청결점수", "심사점수")))):
@@ -108,6 +122,10 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
 
 def _rule(msg, brand_id, role=T.DEFAULT_ROLE):
     n = T._norm(msg)
+    # 범위 밖 요청(삭제·숨김·연락처·예측)은 질문 유형 판단보다 먼저 확인: 임베딩이 의도를 다르게 분류해도 거절 안내가 유지되도록
+    refusal = N.find_refusal(msg)
+    if refusal:
+        return {"answer": refusal, "mode": "rule", "intent": "refusal (normalize)"}
     query_vector = E.encode_query(msg) if E.available() else None
     if query_vector is not None and E.MODEL_NAME == E.SROBERTA:
         location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", "확인하고싶", "보내려면")
@@ -161,10 +179,7 @@ def _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector):
 
 
 def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
-    # 0) 범위 밖 요청(삭제·숨김·연락처·예측 등)은 조회 대신 안내 (synonyms 규칙)
-    refusal = N.find_refusal(msg)
-    if refusal:
-        return {"answer": refusal, "mode": "rule"}
+    # 범위 밖 요청은 _rule에서 이미 확인함
 
     # 1) 리뷰
     if intent == "review":
@@ -291,7 +306,11 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
 
 
     # 4) 화면 안내
-    screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector)
+    # 리뷰 관련 화면 위치 질문은 메뉴명 자체로 검색해 안정적으로 안내한다.
+    screen_query = "지점별 리뷰현황" if intent == "screen" and any(
+        w in n for w in N.REVIEW_WORDS
+    ) and any(w in n for w in ("어디", "화면", "메뉴", "페이지", "링크", "어디서")) else msg
+    screens = T.find_screen(screen_query, brand_id, role=role, query_vector=query_vector)
     if isinstance(screens, dict) and screens.get("uncertain"):
         return {"answer": "어떤 프랜솔 화면을 찾으시나요? 메뉴 이름이나 하려는 작업을 조금 더 구체적으로 알려 주세요.", "mode": "rule"}
     if isinstance(screens, dict):  # 가장 잘 맞는 메뉴가 권한 밖
