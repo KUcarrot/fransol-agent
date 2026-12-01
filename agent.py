@@ -126,6 +126,40 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE):
     return out
 
 
+def _josa(word, with_final, without_final):
+    """받침 유무에 맞는 조사. 예) 부산점'을' / 홍대'를'"""
+    last = word[-1] if word else ""
+    has_final = "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0
+    return with_final if has_final else without_final
+
+
+def _unknown_shop_answer(word, candidates):
+    """등록되지 않은 매장명에 대한 안내(후보 2개 이상이면 되묻기, 0개면 매장명 확인 요청)."""
+    if not candidates:
+        return f"**{word}**{_josa(word, '은', '는')} 매장 목록에서 찾을 수 없어요. 조회할 매장명을 확인해 주세요."
+    listed = "\n".join(f"- {name}" for name in candidates)
+    if word.endswith("점"):
+        return f"**{word}**{_josa(word, '을', '를')} 찾지 못했어요. 혹시 이런 지점을 찾으시나요?\n{listed}"
+    return f"**{word}**{_josa(word, '이', '가')} 들어간 매장이 여러 곳이에요. 어느 매장을 찾으시나요?\n{listed}"
+
+
+def _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector):
+    """리뷰·QSC 질문의 매장 이름을 한 곳에서 처리한다.
+    후보가 1곳이면 그 매장으로 바꿔 바로 답하고 앞에 안내를 붙인다. 2곳 이상·0곳이면 안내문을 돌려준다.
+    문제가 없으면 None (원래 흐름대로 진행)."""
+    unknown = T.find_unknown_shop(msg)
+    if not unknown:
+        return None
+    word, candidates = unknown
+    if len(candidates) != 1:
+        return {"answer": _unknown_shop_answer(word, candidates), "mode": "rule"}
+    shop = candidates[0]
+    fixed = msg.replace(word, shop, 1)
+    out = _rule_answer(fixed, T._norm(fixed), is_where, intent, brand_id, role, query_vector)
+    out["answer"] = f"**{word}**{_josa(word, '은', '는')} 없어서 **{shop}** 기준으로 보여드려요.\n\n" + out["answer"]
+    return out
+
+
 def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     # 0) 범위 밖 요청(삭제·숨김·연락처·예측 등)은 조회 대신 안내 (synonyms 규칙)
     refusal = N.find_refusal(msg)
@@ -135,9 +169,9 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
     # 1) 리뷰
     if intent == "review":
         d1, d2, label = T.resolve_date_range(msg)
-        unknown = T.unrecognized_review_shop(msg)
-        if unknown:
-            return {"answer": f"**{unknown}**은(는) 매장 목록에서 찾을 수 없어요. 조회할 매장명을 확인해 주세요.", "mode": "rule"}
+        resolved = _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector)
+        if resolved:
+            return resolved
         # 미지원 기간(예: '최근 3개월')은 말없이 최근 7일로 바꾸지 않고 안내 (synonyms 규칙 3)
         asked = N.find_unsupported_period(msg)
         if asked and label == "최근 7일":
@@ -192,6 +226,9 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None):
 
     # 2) QSC 결과 (만들기·등록 같은 '하는 법' 질문은 화면 안내로)
     if intent == "qsc" and not any(w in n for w in T.CREATE_WORDS) and not is_where:
+        resolved = _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector)
+        if resolved:
+            return resolved
         shop = T.find_shop(msg)
         res = T.get_qsc_results(shop, brand_id)["results_lowest_first"]
         if not res:

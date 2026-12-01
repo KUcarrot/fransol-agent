@@ -217,6 +217,53 @@ def unrecognized_review_shop(text):
     return next((candidate for candidate in candidates if not find_shops(candidate)), None)
 
 
+# ---------------- 없는 매장명 → 후보 안내 ----------------
+# 말한 매장명이 등록돼 있지 않으면, 이름이 겹치는 매장을 후보로 보여주고 되묻는다.
+# 예) '부산점' → 부산서면점 / '홍대'(점 없이) → 홍대입구점·홍대점
+SHOP_GENERIC_WORDS = ("가맹", "직영", "매장", "지점", "본점", "전체", "우리")
+SHOP_CANDIDATE_LIMIT = 5   # 후보는 최대 5개까지만 보여준다
+
+
+def _matching_shops(word):
+    stem = _norm(word or "")
+    if stem.endswith("점"):
+        stem = stem[:-1]
+    if len(stem) < 2 or stem in SHOP_GENERIC_WORDS:
+        return []
+    names = [name for name in SHOP_NAMES if stem in _norm(name)]
+    return sorted(names, key=lambda name: not _norm(name).startswith(stem))   # 앞부분이 같은 매장 먼저
+
+
+def shop_candidates(word):
+    """등록되지 않은 매장명과 이름이 겹치는 등록 매장 목록(최대 5개). 겹치는 게 없으면 []."""
+    return _matching_shops(word)[:SHOP_CANDIDATE_LIMIT]
+
+
+def find_unknown_shop(text):
+    """질문 속 매장 이름이 등록 매장과 맞지 않으면 (말한 이름, 후보 목록)을, 문제가 없으면 None을 돌려준다.
+    리뷰·QSC 질문이 같이 쓴다. 후보 1개 → 그 매장으로 바로 조회 / 2개 이상 → 되묻기 / 0개 → 매장명 확인 요청.
+    1) 'OO점'인데 등록 매장이 아님 → 이름이 겹치는 매장이 후보
+    2) '홍대'처럼 '점' 없이 썼는데 2곳 이상에 걸림 → 그 매장들이 후보 (지역 이름은 제외: '부산 매장'은 지역 필터)
+    """
+    text = text or ""
+    if find_shops(text):
+        return None
+    for match in re.finditer(r"(?<![가-힣])([가-힣]{2,}점)(?![가-힣])", text):
+        candidates = shop_candidates(match.group(1))
+        if candidates:
+            return match.group(1), candidates
+    unknown = unrecognized_review_shop(text)
+    if unknown:
+        return unknown, []
+    for match in re.finditer(r"(?<![가-힣])([가-힣]{2,}?)(?=\s|$|매장|지점|리뷰|후기|별점|평점|의\s|에서)", text):
+        word = match.group(1)
+        if word in REGION_ALIASES:
+            continue
+        if len(_matching_shops(word)) >= 2:
+            return word, shop_candidates(word)
+    return None
+
+
 # ---------------- 임베딩 점수 (뜻이 비슷한지) ----------------
 # 임베딩 점수: 후보들 중 '상대적으로' 얼마나 가까운지를 0~6점으로 바꾼다.
 # (모델마다 유사도 값의 범위가 달라서 절대값 대신 1등과 중간값 사이 위치를 쓴다.)
@@ -339,7 +386,11 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
         r["avg_rating"] if r["avg_rating"] is not None else r["avg_ai_score"],
         -r["negative"],
     ))
+    # 등록되지 않은 매장명이 들어오면 후보를 함께 돌려줘서 AI 모드도 되물을 수 있게 한다.
+    unknown_shops = [{"name": name, "candidates": shop_candidates(name)}
+                     for name in (targets or []) if name not in SHOP_NAMES]
     return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
+            "unknown_shops": unknown_shops,
             "filters": {"region": region, "shops": targets},
             "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, **scope)}
 
