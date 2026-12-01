@@ -153,9 +153,28 @@ def review_filters(text):
         filters["rating"] = 1
     if re.search(r"답글\s*(?:안\s*단|안\s*달린|없는|미작성)", text):
         filters["has_reply"] = False
-    if re.search(r"직원\s*응대\s*관련", text):
-        filters["category"] = "서비스"
+    topic = review_topic(text)
+    if topic:
+        filters["category"] = topic
+        if "sentiment" not in filters and "exclude_sentiment" not in filters and re.search(r"불만|문제", text):
+            filters["sentiment"] = "부정"   # '청결 불만' = 청결 관련 부정 리뷰
     return filters
+
+
+# 리뷰 주제 필터: '배달 관련', '청결 불만', '포장 건' → 리뷰 분류(categories) 값
+REVIEW_TOPICS = [("서비스", r"직원\s*응대|응대|불친절|친절"), ("포장", r"배달|포장"), ("청결", r"청결|위생|지저분"),
+                 ("대기", r"대기|웨이팅|기다림"), ("가격", r"가격|비싸"), ("분위기", r"소음|시끄러|분위기"),
+                 ("편의시설", r"주차|화장실|콘센트|좌석"), ("음식", r"맛|음료\s*품질|디저트")]
+_TOPIC_TAIL = r"\s*(?:관련(?:된)?|건|불만|문제|이슈|언급|얘기|이야기)"
+
+
+def review_topic(text):
+    """'배달 관련', '청결 불만'처럼 리뷰 주제를 말하면 리뷰 분류 이름, 아니면 None."""
+    t = text or ""
+    for category, pattern in REVIEW_TOPICS:
+        if re.search(rf"(?:{pattern}){_TOPIC_TAIL}", t):
+            return category
+    return None
 
 
 # ---------------- QSC 질문 종류 ----------------

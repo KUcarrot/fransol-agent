@@ -39,6 +39,10 @@ def _follow_up(message, history):
     if len(history) < 2 or history[-1].get("role") != "assistant" or history[-2].get("role") != "user":
         return message
     asked, answer = history[-2].get("content") or "", history[-1].get("content") or ""
+    narrow = re.match(r"^(?:그\s*중(?:에)?(?:서)?|거기서|여기서|이\s*중(?:에)?(?:서)?)\s*(.+)", message.strip())
+    if narrow and not answer.startswith(UNSURE_PREFIXES):   # '홍대점 리뷰 보여줘' → '그중 안 좋은 것만'
+        base = _REQUEST_TAIL.sub("", re.sub(r"\s*(?:어때|어땠어|있어)\??$", "", asked.strip()))
+        return f"{base} {narrow.group(1)}"
     shop = re.search(r"^\*\*(.+?)\*\*의 무엇을 볼까요", answer)
     if shop and len(message.strip()) <= 12:   # '홍대점' → (리뷰·QSC 중?) → '리뷰'  ⇒  '홍대점 리뷰'
         return f"{shop.group(1)} {message.strip()}"
@@ -181,7 +185,7 @@ def _sroberta_intent(msg, normalized, is_where, query_vector):
         return "manual", "keyword"
     if keyword == "review" and (_REVIEW_LOOKUP.match(normalized)
                                 or any(word in normalized for word in ("매장", "지점", "고객", "손님", "프랜솔"))
-                                or T.find_shop(msg) or T.find_unknown_shop(msg)):
+                                or T.find_shop(msg) or T.find_unknown_shop(msg) or N.review_topic(msg)):
         return keyword, "keyword"
     if keyword == "qsc" and ("qsc" in normalized or "매장점검" in normalized or T.find_shop(msg)
                              or ("매장" in normalized and any(word in normalized for word in ("위생점수", "청결점수", "심사점수")))
@@ -225,6 +229,180 @@ def _review_order(n):
     return None
 
 
+# ---------------- 한 질문에 여러 요청 ('A랑 B 같이 보여줘', 'A 알려주고 B도 보여줘') ----------------
+_TOGETHER = re.compile(r"\s*도?\s*(?:같이|함께|각각|둘\s*다)\s*")
+_CLAUSE = re.compile(r"(?:알려|보여|찾아)\s*주고\s*")
+_JOIN = re.compile(r"\s*(?:이랑|랑|하고|그리고|,)\s+|(?<=[가-힣A-Za-z])(?:이랑|랑)\s*")
+_REQUEST_TAIL = re.compile(r"\s*(?:좀\s*)?(?:보여|알려|찾아)\s*(?:줘|주세요|줄래|주실래요)[?.!]*$")
+_TEMPERATURE_WORD = re.compile(r"(?i)^(?:ice|hot|아이스|따뜻한|차가운|뜨거운)(?![a-z])")
+_ICE_HOT = {"ice": "아이스", "hot": "따뜻한"}
+
+
+def _hot_ice(part):
+    """'아메리카노 ICE R' → '아이스 아메리카노 R' (영문 온도 표기를 메뉴 이름 앞으로)."""
+    m = re.search(r"(?i)\s(ice|hot)(?![a-z])", part)
+    if not m:
+        return part
+    return f"{_ICE_HOT[m.group(1).lower()]} " + (part[:m.start()] + part[m.end():]).strip()
+
+
+def _combined_answer(msg, n, brand_id, role):
+    """'아메리카노랑 카페라떼 레시피 같이', '청결 불만 많은 매장 알려주고 위생 매뉴얼도' → 요청마다 따로 답해 이어 붙인다.
+    나눈 요청 중 하나라도 답을 못 찾으면 None (원래 흐름으로)."""
+    if not (_TOGETHER.search(msg) or _CLAUSE.search(msg)) or "비교" in n or len(T.find_shops(msg)) > 1:
+        return None
+    tail = _REQUEST_TAIL.search(msg)
+    tail = tail.group(0).strip() if tail else "보여줘"
+    body = _REQUEST_TAIL.sub("", _TOGETHER.sub(" ", msg))
+    parts = [p.strip() for p in re.split(_CLAUSE.pattern + "|" + _JOIN.pattern, body) if p and p.strip()]
+    if not 2 <= len(parts) <= 3:
+        return None
+    label = next((w for w in ("레시피", "매뉴얼") if w in T._norm(parts[-1])), None)
+    fixed = []
+    for i, part in enumerate(parts):
+        if i and _TEMPERATURE_WORD.match(part):   # 'HOT R이랑 ICE R' → 앞 메뉴 이름을 이어 받는다
+            part = f"{fixed[0].split()[0] if not _TEMPERATURE_WORD.match(fixed[0]) else fixed[0].split()[1]} {part}"
+        part = re.sub(r"(레시피|매뉴얼|가이드|리뷰|후기|결과)도$", r"\1", part)   # '위생 매뉴얼도' → '위생 매뉴얼'
+        part = re.sub(r"\s*(?:샷\s*수|몇\s*샷|용량|재료)$", " 레시피", part)   # 'ICE R 샷 수' → 레시피에서 확인
+        own_request = N.review_signal(part) or re.search(r"매장|지점|가게|점수", part)
+        if label and not own_request and not any(w in T._norm(part) for w in _TOPIC_WORDS):
+            part = f"{part} {label}"
+        fixed.append(_hot_ice(part).strip())
+    answers, found = [], 0
+    for part in fixed:
+        out = _rule(f"{part} {tail}", brand_id, role)
+        text = out["answer"]
+        if text.startswith(UNSURE_PREFIXES):
+            return None
+        candidates = re.findall(r"\*\*(.+?)\*\*", text.split("\n", 2)[1]) if text.startswith("관련 메뉴가 여러 개예요") else []
+        if 1 < len(candidates) <= 2:   # '아메리카노' → 아이스·따뜻한 둘 다 보여준다
+            text = "\n\n".join(_rule(f"{name} 레시피", brand_id, role)["answer"] for name in candidates)
+        missing = "찾지 못했어요" in text.split("\n")[0]
+        found += not missing
+        answers.append(text)
+    if not found:
+        return None
+    return {"answer": "\n\n".join(answers), "intent": "multi (" + ", ".join(fixed) + ")"}
+
+
+# ---------------- 목록 요청 ('레시피 전체 목록', '아이스 메뉴 다', '라떼 종류 전부', '이번 달 새로 올라온 레시피') ----------------
+_LIST_WORDS = re.compile(r"전체|목록|리스트|전부|모두|다(?:보여|알려)|뭐(?:가)?있|어떤(?:거|게|것)있|종류")
+_RECIPE_GROUPS = [
+    ("논커피", lambda r: r["category2"] == "논커피"),
+    ("아이스", lambda r: r["category1"] == "음료" and any(i.startswith("얼음") for i in r["ingredients"])),
+    ("차가운", lambda r: r["category1"] == "음료" and any(i.startswith("얼음") for i in r["ingredients"])),
+    ("따뜻한", lambda r: r["category1"] == "음료" and not any(i.startswith("얼음") for i in r["ingredients"])),
+    ("라떼", lambda r: "라떼" in r["title"]),
+    ("라테", lambda r: "라떼" in r["title"]),
+    ("커피", lambda r: r["category2"] == "커피"),
+    ("에이드", lambda r: r["category2"] == "에이드"),
+    ("스무디", lambda r: r["category2"] == "스무디"),
+    ("케이크", lambda r: r["category2"] == "케이크"),
+    ("베이커리", lambda r: r["category2"] == "베이커리"),
+    ("디저트", lambda r: r["category1"] == "디저트"),
+    ("음료", lambda r: r["category1"] == "음료"),
+]
+_NEW_DOCUMENT = re.compile(r"새로|신규|최근(?:에)?(?:등록|추가|올라)|새(?:레시피|매뉴얼|메뉴)")
+
+
+def _document_list(msg, n, brand_id, role):
+    if any(w in n for w in ("어디", "화면", "페이지")) or re.search(r"들어간|들어가는|넣은|넣는", n):   # 재료 질문은 레시피 검색으로
+        return None
+    is_manual = "매뉴얼" in n or "가이드" in n
+    is_new = bool(_NEW_DOCUMENT.search(n))
+    groups = []
+    for word, test in _RECIPE_GROUPS:
+        if word in n and not (word == "커피" and "논커피" in n) and not (word == "음료" and groups):
+            groups.append((word, test))
+    asks_list = _LIST_WORDS.search(n) and (groups or re.search(r"전체|목록|리스트|전부|모두", n))
+    if not (asks_list or is_new) or not any(w in n for w in ("레시피", "메뉴", "음료", "종류", "매뉴얼", "가이드", *[g for g, _ in groups])):
+        return None
+    if is_manual and not groups:
+        rows, kind, screen = T.MANUALS, "매뉴얼", "manual"
+    else:
+        rows, kind, screen = T.RECIPES, "레시피", "recipe"
+    rows = [r for r in rows if r["is_public"] and all(test(r) for _, test in groups)]
+    title = " ".join(g for g, _ in groups) + (" " if groups else "") + kind
+    if is_new:
+        d1, d2, label = T.resolve_date_range(msg)
+        rows = [r for r in rows if str(d1) <= r["created_at"][:10] <= str(d2)]
+        if not rows:
+            return {"answer": f"**{label}**({d1} ~ {d2})에 새로 등록된 공개 {kind}{_josa(kind, '은', '는')} 없어요.\n"
+                              + _link(f"{kind} 목록 열기", T.path_for(screen, brand_id)), "intent": f"{screen} (new list)"}
+        title = f"{label}에 새로 등록된 {title}"
+    if not rows:
+        return None
+    lines = [f"**{title}** {len(rows)}개예요."]
+    for r in rows:
+        extra = f" · 등록 {r['created_at'][:10]}" if is_new else ""
+        lines.append(f"- **{r['title']}** ({r['category2'] or r['category1']}){extra}")
+    lines.append("\n메뉴 이름으로 물어보시면 재료와 만드는 순서를 알려 드려요." if kind == "레시피" else "\n매뉴얼 이름으로 물어보시면 내용을 보여 드려요.")
+    lines.append(_link(f"{kind} 목록 열기", T.path_for(screen, brand_id)))
+    return {"answer": "\n".join(lines), "intent": f"{screen} (list)"}
+
+
+# ---------------- 두 기간 비교 ('지난주랑 이번 주 별점 비교', '지난달보다 이번 달 부정 리뷰 늘어난 매장') ----------------
+_PERIOD_WORD = re.compile(r"그제|어제|오늘|지난주|저번주|이번주|지난달|저번달|이번달")
+
+
+def _period_compare(msg, n, brand_id, role):
+    words = list(dict.fromkeys(_PERIOD_WORD.findall(n)))
+    if len(words) != 2 or not re.search(r"비교|보다|대비|늘|줄|차이|변화|달라", n):
+        return None
+    if not (N.review_signal(msg) or re.search(r"별점|평점|부정|긍정|불만|칭찬", n)):
+        return None
+    filters = N.review_filters(msg)
+    if re.search(r"불만|부정", n) and "sentiment" not in filters:
+        filters["sentiment"] = "부정"
+    shops = T.find_shops(msg)
+    region = next(iter(T.find_review_regions(msg)), None)
+    stats = []
+    for word in words:
+        d1, d2, label = T.resolve_date_range(word)
+        stats.append((label, d1, d2, T.get_review_stats(str(d1), str(d2), brand_id=brand_id, region=region,
+                                                       shops=shops or None, **filters)))
+    (label1, a1, b1, s1), (label2, a2, b2, s2) = sorted(stats, key=lambda x: x[1])
+    by_rating = bool(re.search(r"별점|평점", n))
+    scope = " · ".join(filter(None, (f"{region} 매장" if region else "", ", ".join(shops),
+                                     f"{filters['sentiment']} 리뷰만" if "sentiment" in filters else "")))
+    short = lambda d: f"{d.month}/{d.day}"
+    star = lambda st: f"평균 ★{st['avg_rating']:.2f} ({st['rated_count']}건)" if st["avg_rating"] is not None else "별점 없음"
+    lines = [f"**{label1.split('(')[0]} vs {label2.split('(')[0]} 리뷰 비교**" + (f" · {scope}" if scope else ""),
+             f"- {label1.split('(')[0]}({short(a1)}~{short(b1)}): 리뷰 {s1['total_reviews']}건 · {star(s1)}",
+             f"- {label2.split('(')[0]}({short(a2)}~{short(b2)}): 리뷰 {s2['total_reviews']}건 · {star(s2)}"]
+    if b2 == T.TODAY:
+        lines.append(f"  ({label2.split('(')[0]}{_josa(label2.split('(')[0], '은', '는')} 오늘({short(T.TODAY)})까지만 집계돼서 건수가 적을 수 있어요.)")
+    before = {r["shop"]: r for r in s1["worst_first"]}
+    after = {r["shop"]: r for r in s2["worst_first"]}
+    rows = []
+    for shop in dict.fromkeys([*before, *after]):
+        x, y = before.get(shop), after.get(shop)
+        if by_rating:
+            r1, r2 = (x or {}).get("avg_rating"), (y or {}).get("avg_rating")
+            if r1 is None or r2 is None:
+                continue
+            rows.append((shop, round(r2 - r1, 2), f"★{r1} → ★{r2}"))
+        else:
+            c1, c2 = (x or {}).get("reviews", 0), (y or {}).get("reviews", 0)
+            rows.append((shop, c2 - c1, f"{c1}건 → {c2}건"))
+    direction = "up" if re.search(r"늘|많아|증가|올랐|오른", n) else "down" if re.search(r"줄|적어|감소|떨어|내려", n) else None
+    if direction == "up":
+        rows = sorted((r for r in rows if r[1] > 0), key=lambda r: -r[1])
+    elif direction == "down":
+        rows = sorted((r for r in rows if r[1] < 0), key=lambda r: r[1])
+    else:
+        rows = sorted(rows, key=lambda r: r[1])
+    what = "평균 별점" if by_rating else ("부정 리뷰 수" if filters.get("sentiment") == "부정" else "리뷰 수")
+    head = {"up": f"{what}가 늘어난 매장", "down": f"{what}가 줄어든 매장"}.get(direction, f"매장별 {what} 변화")
+    if not rows:
+        lines.append(f"\n{head}은 없어요.")
+    else:
+        lines.append(f"\n**{head}** ({len(rows)}곳)")
+        lines += [f"{i}. **{shop}** {text} (" + (f"{diff:+}" if diff else "변화 없음") + ")" for i, (shop, diff, text) in enumerate(rows[:5], 1)]
+    lines.append(_link(f"{label2.split('(')[0]} 리뷰현황 열기", s2["screen_path"]))
+    return {"answer": "\n".join(lines), "intent": "review (period compare)"}
+
+
 def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     """intent를 주면(AI가 판단한 질문 유형) 유형 판단을 건너뛰고 그 유형으로 답한다."""
     n = T._norm(msg)
@@ -235,6 +413,10 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     choice = _what_to_show(msg, n)
     if choice:
         return {"answer": choice, "mode": "rule", "intent": "- (what to show)"}
+    for special in (_combined_answer, _document_list, _period_compare):
+        out = special(msg, n, brand_id, role)
+        if out:
+            return out | {"mode": "rule", "role": role}
     asked = N.find_unsupported_period(msg)
     if asked and N.review_signal(msg) and T.resolve_date_range(msg)[2] == "최근 7일":
         return {"answer": f"'{asked}' 기간 조회는 아직 지원하지 않아요. 어제·이번 주·이번 달·최근 30일 중에서 말씀해 주세요.",
@@ -407,7 +589,7 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
         if not ranking:
             prefix = f"**{scope}**의 " if scope else ""
             condition = f" {filter_note} 조건으로" if filter_note else ""
-            return {"answer": f"{prefix}{label}{condition}에 등록된 리뷰가 없어요.\n\n" + _link("리뷰 화면 열기", st["screen_path"]), "mode": "rule"}
+            return {"answer": f"{prefix}{label}에{condition} 등록된 리뷰가 없어요.\n\n" + _link("리뷰 화면 열기", st["screen_path"]), "mode": "rule"}
         order = "별점이 있는 매장부터 평균 별점이 낮은 순이에요."
         if ranking[0]["avg_rating"] is None:
             order = "평균 AI 스코어가 낮은 매장 순이에요."
@@ -434,6 +616,10 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
                 lines.append(f"   - 부정 리뷰에 언급된 주제: {issues}")
             if r["sample_negative"]:
                 lines.append(f"   - \"{r['sample_negative'][0]}\"")
+        if "category" in filters:   # '배달 관련만', '청결 불만' → 해당 리뷰 원문도 보여준다
+            lines.append(f"\n**{filters['category']} 관련 리뷰** (최근 순, 최대 5건)")
+            lines += [f"- {r['date']} {r['shop']}" + (f" ★{r['rating']}" if r["rating"] is not None else "") + f" · \"{r['text']}\""
+                      for r in st["latest_rows"]]
         worst = ranking[0]
         if order_by != "best" and worst["top_issues"] and worst["avg_rating"] is not None and worst["avg_rating"] < 3.5:
             guide = REVIEW_GUIDE.get(worst["top_issues"][0])
@@ -471,13 +657,22 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
                 lines.append(_link("개선조치 조회", T.path_for("qsc_feedback", brand_id)))
             lines.append(_link("점검 상세 보기", r["path"]))
         else:
+            cat = N.qsc_category(msg) or next((code for code, pattern in N.QSC_CATEGORY_WORDS if re.search(pattern, msg)), None)
+            wants_items = re.search(r"감점|항목|뭐였|뭐때문|왜", n)
+            if cat:   # '위생 점수 낮은' → 그 영역 점수 낮은 순
+                res = sorted(res, key=lambda r: (r["by_category"][T.CAT_NAME[cat]], r["total"]))
             shown = res if region else res[:3]
-            lines = [f"**{region} 매장 최근 QSC 점검 결과** {len(res)}곳이에요(점수 낮은 순)." if region
-                     else "**최근 QSC 점검 결과 하위 3개 매장**이에요."]
+            order = (f"{T.CAT_NAME[cat]} 점수 낮은 순" if cat else "점수 낮은 순") + (", 감점 항목 포함" if wants_items else "")
+            lines = [f"**{region} 매장 최근 QSC 점검 결과** {len(res)}곳이에요({order})." if region
+                     else f"**최근 QSC 점검 결과 하위 3개 매장**이에요({order})."]
             for i, r in enumerate(shown, 1):
-                weakest = min(r["by_category"], key=r["by_category"].get)
-                lines.append(f"{i}. **{r['shop']}** {r['total']}점 · 가장 약한 영역 {weakest} {r['by_category'][weakest]}점"
+                weakest = T.CAT_NAME[cat] if cat else min(r["by_category"], key=r["by_category"].get)
+                lines.append(f"{i}. **{r['shop']}** {r['total']}점 · {'' if cat else '가장 약한 영역 '}{weakest} {r['by_category'][weakest]}점"
+                             + f" ({r['date']})" * bool(wants_items)
                              + ("" if r["improvement_done"] else " · 개선조치 미완료"))
+                if wants_items:
+                    items = [text for code, text in r["deductions"] if not cat or code == cat]
+                    lines.append("   - 감점 항목: " + ("; ".join(items) if items else "없음"))
             lines.append(f"\n**지침** · {res[0]['shop']}은(는) 재점검 우선 대상이에요.")
             lines.append(_link(f"{res[0]['shop']} 점검 상세", res[0]["path"]))
             lines.append(_link("QSC 대시보드 열기", T.get_qsc_results(None, brand_id)["screen_path"]))

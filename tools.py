@@ -690,6 +690,12 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
     if len(matches) > 1:
         return [{"kind": kind, "uncertain": True, "title": subject,
                  "candidates": [row["title"] for _, row in matches if row["is_public"]]}]
+    if requested_kind and len(subject) >= 2:   # 제목 일부만 말한 경우: '머신 청소 매뉴얼' → 에스프레소 머신 청소
+        partial = [row for row in _DOCUMENT_ROWS[requested_kind] if row["is_public"] and (
+            (len(subject) >= 3 and subject in N.document_subject(row["title"])[0])
+            or subject in re.split(r"[\s·]+", row["title"]))]
+        if len(partial) == 1:
+            return [_document_hit(requested_kind, partial[0], brand_id, sizes)]
     if requested_kind == "manual" and subject:
         category_matches = [
             row for row in MANUALS if row["is_public"]
@@ -782,6 +788,14 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
 
 
 # ---------------- 도구 2: 리뷰 집계 ----------------
+_TOPIC_TEXT = {category: re.compile(pattern) for category, pattern in N.REVIEW_TOPICS}
+
+
+def _mentions(category, text):
+    """리뷰 분류에 없어도 본문에 주제 단어가 있으면 그 주제 리뷰로 본다 ('포장 주문 한 잔 받기까지 18분')."""
+    pattern = _TOPIC_TEXT.get(category)
+    return bool(pattern and pattern.search(text or ""))
+
 def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None,
                      sentiment=None, exclude_sentiment=None, platform=None, rating=None,
                      rating_min=None, rating_max=None, has_reply=None, category=None):
@@ -804,7 +818,7 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
         and (rating_min is None or (r["rating"] is not None and r["rating"] >= rating_min))
         and (rating_max is None or (r["rating"] is not None and r["rating"] <= rating_max))
         and (has_reply is None or r["has_reply"] is has_reply)
-        and (category is None or category in r["categories"])
+        and (category is None or category in r["categories"] or _mentions(category, r["text"]))
     ]
     by_shop = defaultdict(list)
     for r in rows:
@@ -838,6 +852,8 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
     return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
             "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None, "rated_count": len(ratings),
             "unknown_shops": unknown_shops,
+            "latest_rows": [{"shop": r["shop"], "date": r["date"], "rating": r["rating"], "text": r["text"]}
+                            for r in sorted(rows, key=lambda r: r["date"], reverse=True)[:5]],
             "filters": {**scope, "shops": targets, "has_reply": has_reply},
             "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, **scope)}
 
@@ -863,6 +879,8 @@ def get_qsc_results(shop=None, brand_id=298, region=None):
                     "previous_total": prev[-1]["total"] if prev else None,
                     "by_category": {CAT_NAME[k]: v for k, v in q["by_category"].items()},
                     "weak_items": [f'{CAT_NAME[i["category"]]} {i["item"]} {i["score"]}/5 ({i["note"]})' for i in weak],
+                    "deductions": [(i["category"], f'{CAT_NAME[i["category"]]} {i["item"]} {i["score"]}/{i["max"]}'
+                                    + (f' ({i["note"]})' if i["note"] else "")) for i in q["items"] if i["score"] < i["max"]],
                     "improvement_done": q["improved"],
                     "path": path_for("qsc_detail", brand_id, shop=q["shop"])})
     return {"results_lowest_first": out, "screen_path": path_for("qsc_dashboard", brand_id)}
