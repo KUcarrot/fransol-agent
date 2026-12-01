@@ -158,8 +158,20 @@ def review_filters(text):
 QSC_STAT_PATTERNS = [
     ("count", r"몇\s*(?:번|회|건)|횟수|건수"),
     ("average", r"평균"),
-    ("change", r"변화|추이|올랐|오른|내렸|떨어|달라졌|차이"),
+    ("change", r"변화|추이|올랐|오른|내렸|내려간|떨어|하락|상승|높아진|낮아진|달라졌|차이"),
 ]
+
+
+def qsc_change_direction(text):
+    """점수 변화 질문의 방향: 'down'(떨어진), 'up'(오른), 'big'(차이 큰), 없으면 None."""
+    t = text or ""
+    if re.search(r"떨어|내렸|내려간|하락|낮아진", t):
+        return "down"
+    if re.search(r"올랐|오른|상승|높아진", t):
+        return "up"
+    if re.search(r"차이\s*(?:가\s*)?(?:큰|많이)|크게\s*(?:변|바뀐)|많이\s*(?:변|바뀐)", t):
+        return "big"
+    return None
 
 
 def qsc_stat(text):

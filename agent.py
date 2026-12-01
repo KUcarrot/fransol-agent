@@ -284,7 +284,7 @@ def _qsc_stat_answer(msg, region, brand_id):
     scope = f"{region} 매장" if region else "전체 매장"
     short = lambda d: f"{d.month}/{d.day}"
     period = f"{label.split('(')[0]}({short(d1)}~{short(d2)})" if d1 else label
-    note = f"\n\n로그인한 매장 정보가 없어 **{scope}** 기준이에요. 점검 데이터는 {st['data_from']}부터 있어요."
+    note = f"\n\n**{scope}** 기준이에요. 점검 데이터는 {st['data_from']}부터 있어요."
     link = "\n" + _link("QSC 대시보드 열기", st["screen_path"])
     if not st["count"]:
         return {"answer": f"**{period}** {scope} QSC 점검 기록이 없어요." + note + link, "mode": "rule"}
@@ -300,9 +300,24 @@ def _qsc_stat_answer(msg, region, brand_id):
             changes = list(latest.values())
         else:
             changes = st["changes"]
+        diff_of = lambda c: c["total"] - c["previous_total"] if c["previous_total"] is not None else 0
+        # '떨어진'은 떨어진 매장만, '오른'은 오른 매장만, '차이 큰'은 변화가 큰 순으로
+        direction = N.qsc_change_direction(msg)
+        if direction == "down":
+            changes = sorted((c for c in changes if diff_of(c) < 0), key=diff_of)
+        elif direction == "up":
+            changes = sorted((c for c in changes if diff_of(c) > 0), key=diff_of, reverse=True)
+        elif direction == "big":
+            changes = sorted(changes, key=lambda c: abs(diff_of(c)), reverse=True)
+        else:
+            changes = sorted(changes, key=diff_of)
         head = (f"**{scope}별 최근 점검**" if d1 is None else f"**{period}** {scope} 점검")
-        lines = [f"{head}의 지난 점검 대비 점수 변화예요 ({len(changes)}건)."]
-        for c in sorted(changes, key=lambda c: (c["total"] - (c["previous_total"] or c["total"]))):
+        label_of = {"down": "점수가 떨어진 매장", "up": "점수가 오른 매장", "big": "점수 변화가 큰 순"}
+        if direction in ("down", "up") and not changes:
+            return {"answer": f"{head}에서 {label_of[direction]}은 없어요." + note + link, "mode": "rule"}
+        what = f"{label_of[direction]}이에요" if direction else "지난 점검 대비 점수 변화예요"
+        lines = [f"{head} 기준 {what} ({len(changes)}건)."]
+        for c in changes:
             if c["previous_total"] is None:
                 lines.append(f"- **{c['shop']}** {c['total']}점 ({c['date']}, 이전 점검 없음)")
             else:

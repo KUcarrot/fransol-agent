@@ -685,7 +685,7 @@ def get_qsc_results(shop=None, brand_id=298, region=None):
     rows = [latest[shop]] if shop in latest else [] if shop else list(latest.values())
     out = []
     for q in sorted(rows, key=lambda x: x["total"]):
-        prev = [p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]]
+        prev = sorted((p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]), key=lambda p: p["date"])
         weak = [i for i in q["items"] if i["score"] <= 3]
         out.append({"shop": q["shop"], "date": q["date"], "inspector": q["inspector"], "total": q["total"],
                     "previous_total": prev[-1]["total"] if prev else None,
@@ -705,7 +705,7 @@ def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=298):
         key=lambda x: x["date"])
     changes = []
     for q in rows:
-        prev = [p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]]
+        prev = sorted((p for p in QSC if p["shop"] == q["shop"] and p["date"] < q["date"]), key=lambda p: p["date"])
         changes.append({"shop": q["shop"], "date": q["date"], "total": q["total"],
                         "previous_date": prev[-1]["date"] if prev else None,
                         "previous_total": prev[-1]["total"] if prev else None})
