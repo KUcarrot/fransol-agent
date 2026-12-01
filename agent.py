@@ -260,7 +260,14 @@ def _vague_answer(msg, n, brand_id):
     week = {"start": str(T.TODAY - T.timedelta(days=6)), "end": str(T.TODAY)}
     reviews = _link("지점별 리뷰 보기", T.path_for("review_by_shop", brand_id, **week))
     qsc = _link("QSC 대시보드 보기", T.path_for("qsc_dashboard", brand_id))
-    if core == "" and re.search(r"어때|어떤가|괜찮", n):
+    asks_help = re.search(r"(?:뭐|무엇|뭘|무슨)(?:을|를)?(?:할수|할줄|도와|해줄|물어볼수)|사용법|도움말|쓰는법|기능(?:이|은)?(?:뭐|뭐야|알려)|뭐하는(?:애|거)", n)
+    if asks_help and not any(w in n for w in _TOPIC_WORDS):
+        return ("이런 걸 도와드릴 수 있어요.\n- 레시피·매뉴얼 찾기 (예: 바닐라라떼 레시피, 마감 체크리스트)\n"
+                "- 리뷰 요약 (예: 어제 리뷰 안 좋았던 매장, 홍대입구점 지난주 리뷰)\n"
+                "- QSC 점검 결과 (예: QSC 점수 낮은 매장, 부산서면점 QSC 결과)\n"
+                "- 프랜솔 화면 위치 안내 (예: 교육 이수율 어디서 봐?)\n"
+                "사람 상담이 필요하면 채널톡 상담원 연결을 이용해 주세요.")
+    if (core == "" and re.search(r"어때|어떤가|괜찮", n)) or re.fullmatch(r"(?:분위기|상태|현황|상황|돌아가는거)(?:가|는|이)?", core):
         return ("리뷰가 궁금하신가요? 아래처럼 물어보시면 바로 보여 드려요.\n- 최근 7일 리뷰 요약\n- 최근 7일 부정 리뷰\n"
                 "- QSC 점수 낮은 매장\n" + reviews + "\n" + qsc)
     if re.fullmatch(r"(?:점검)?점수|성적", core):
@@ -280,9 +287,13 @@ _THAT_SHOP = re.compile(r"(?:그|이|저)(?:매장|가게|지점|곳)|거기")
 def _shop_why(msg, n, brand_id, role):
     """'그 매장 왜 그래?', '홍대입구점 왜 그래?' → 그 매장의 부정 리뷰 + 최근 QSC.
     매장을 모르면 최근 7일 부정 리뷰가 가장 많은 매장 기준으로 보여 주고 다른 매장이면 알려 달라고 한다."""
-    if not _WHY.search(n):
+    exact = next(iter(T.find_shops(msg)), None)
+    # '홍대입구점 상태 어때?'처럼 매장 + 상태만 물으면 리뷰 전체 + QSC (부정만 보지 않음)
+    overview = (exact and not _WHY.search(n) and re.search(r"상태|어때|어떤가|괜찮|분위기|요즘", n)
+                and not any(w in n for w in _TOPIC_WORDS) and not N.review_signal(msg))
+    if not _WHY.search(n) and not overview:
         return None
-    shop = T.find_shop(msg)
+    shop = exact or T.find_shop(msg)
     if not shop and not _THAT_SHOP.search(n):
         return None
     note = ""
@@ -293,11 +304,12 @@ def _shop_why(msg, n, brand_id, role):
         shop = max(week["worst_first"], key=lambda r: r["reviews"])["shop"]
         note = (f"어느 매장인지 몰라서 최근 7일 부정 리뷰가 가장 많은 **{shop}** 기준으로 보여드려요. "
                 "다른 매장이면 매장 이름을 알려 주세요.\n\n")
-    period = "최근 7일"
-    recent = T.get_review_stats(str(T.TODAY - T.timedelta(days=6)), str(T.TODAY), shops=[shop], brand_id=brand_id, sentiment="부정")
+    period, mood = "최근 7일", "" if overview else "부정"
+    recent = T.get_review_stats(str(T.TODAY - T.timedelta(days=6)), str(T.TODAY), shops=[shop], brand_id=brand_id,
+                                sentiment=mood or None)
     if not recent["total_reviews"]:
         period = "최근 30일"
-    parts = [_rule(f"{shop} {period} 부정 리뷰", brand_id, role)["answer"]]
+    parts = [_rule(f"{shop} {period} {mood} 리뷰".replace("  ", " "), brand_id, role)["answer"]]
     qsc = T.get_qsc_results(shop, brand_id)["results_lowest_first"]
     if qsc:
         r = qsc[0]

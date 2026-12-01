@@ -276,6 +276,11 @@ SHOP_TERMS = {_norm(name): name for name in SHOP_NAMES}
 for _name in SHOP_NAMES:
     if _name.endswith("점") and len(_name) > 3:
         SHOP_TERMS.setdefault(_norm(_name[:-1]), _name)
+    # '판교 지점', '신촌 매장' → 판교점·신촌점 (다른 매장 이름의 앞부분이면 제외: '홍대 매장'은 홍대점·홍대입구점 중 되묻기)
+    _stem = _norm(_name[:-1]) if _name.endswith("점") else ""
+    if _stem and not any(other != _name and _norm(other).startswith(_stem) for other in SHOP_NAMES):
+        for _suffix in ("지점", "매장", "가게"):
+            SHOP_TERMS.setdefault(_stem + _suffix, _name)
 SHOP_PATTERN = re.compile("|".join(re.escape(term) for term in sorted(SHOP_TERMS, key=len, reverse=True)))
 REGION_ALIASES = {
     **{region: region for region in REVIEW_REGIONS},
@@ -729,7 +734,49 @@ def _semantic_coffee_result(modifier, query_vector, brand_id, sizes):
     return _coffee_result(rows, brand_id, sizes)
 
 
+# 메뉴 이름 일부로 찾을 때 함께 와도 되는 말 ('시원한 레몬 음료' → 레몬 + 꾸미는 말)
+_MENU_FILLER = re.compile(r"시원한|차가운|따뜻한|뜨거운|아이스|핫|달달한|달콤한|상큼한|새콤한|진한|음료|메뉴|마실것|마실거|"
+                          r"들어간|들어가는|종류|제조법|만드는법|만드는방법|만들기|레시피|좀|거|것|[는은을를의]")
+
+
+def _menu_term_hit(query, brand_id, sizes=()):
+    """'시원한 레몬 음료'처럼 메뉴 이름·별칭 일부와 꾸미는 말만 있으면 그 메뉴.
+    다른 낱말이 남으면('민트초코 프라페', '오렌지라떼') 비슷한 메뉴로 대신 답하지 않는다."""
+    subject = _norm(query)
+    found = []
+    for row in RECIPES:
+        if not row["is_public"]:
+            continue
+        for term in {_norm(row["title"]), *(_norm(a) for a in row.get("aliases", []))}:
+            if len(term) >= 2 and term in subject and not _MENU_FILLER.sub("", subject.replace(term, "", 1)):
+                found.append((len(term), row))
+    if not found:
+        return None
+    best = max(length for length, _ in found)
+    rows = list({row["id"]: row for length, row in found if length == best}.values())
+    if len(rows) == 1:
+        return _document_hit("recipe", rows[0], brand_id, sizes)
+    return {"kind": "recipe", "uncertain": True, "candidates": [row["title"] for row in rows]}
+
+
 def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, allow_uncertain_intent=False):
+    """등록 이름으로 찾고, 못 찾으면 동의어로 한 번 더, 그래도 없으면 메뉴 이름 일부로 찾는다."""
+    hits = _search_docs_once(query, kind, brand_id, limit, role, query_vector, allow_uncertain_intent=allow_uncertain_intent)
+    if hits:
+        return hits
+    alt = N.doc_synonyms(query)
+    if alt:
+        hits = _search_docs_once(alt, kind, brand_id, limit, role, None, allow_uncertain_intent=allow_uncertain_intent)
+        if hits:
+            return hits
+    if kind in ("any", "recipe"):
+        hit = _menu_term_hit(query, brand_id, N.document_subject(query)[2])
+        if hit:
+            return [hit]
+    return []
+
+
+def _search_docs_once(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, allow_uncertain_intent=False):
     """등록 이름을 확인하고, 설명형 질문에만 원본 유사도 기준을 적용한다."""
     if limit <= 0:
         return []
