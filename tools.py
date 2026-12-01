@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import embed as E
+import normalize as N
 
 DATA = Path(__file__).parent / "data"
 TODAY = date(2026, 11, 26)  # 더미 데이터 기준일 (gen_data.py와 동일)
@@ -315,79 +316,218 @@ def _menu_texts():
 
 
 # ---------------- 도구 1: 매뉴얼·레시피 검색 ----------------
-# 비공개 문서(공개 여부 = 비공개)는 내용을 돌려주지 않는다.
-# 가장 잘 맞는 문서가 비공개면 {"private": True, 제목만}을 1등으로 돌려줘 '비공개 문서'라고 안내하게 한다.
-# 키워드 히트 없이 임베딩만으로 문서를 답을 때의 최소 점수 (뜻으로 찾는 질문 허용, 없는 메뉴 차단)
-EMB_ONLY_GATE = 0.55
-# 키워드 히트 없이 통과시킬 원 임베딩 유사도 기준 (뜻으로 찾는 질문 최소치)
-EMB_RAW_GATE = 0.60
+_DOCUMENT_ROWS = {"recipe": RECIPES, "manual": MANUALS}
+_DOCUMENT_INDEX_BUILDERS = {"recipe": _recipe_texts, "manual": _manual_texts}
+_DOCUMENT_DESCRIPTION = re.compile(r"할때|하기전|기전에|들어[가간]|어떻게|해야|순서|말고|대신|하는절차|뭐있")
+_NEGATED_DOCUMENT = re.compile(r"말고|대신|에없는|외에")
+_OTHER_BRAND = re.compile(r"(?:다른|타)\s*(?:브랜드|본사)")
+_DOCUMENT_EDIT = re.compile(r"(?:레시피|매뉴얼).*(?:바꿔|수정해|삭제해|등록해)")
+_MISSING_RECIPE_VARIANTS = {"차가운라떼", "아이스라떼", "아이스카페라떼", "카페라떼ice"}
+_INGREDIENT_QUESTION = re.compile(r"^([가-힣]{1,12}?)(?:이|가)?들어간음료(?:뭐있어|뭐가있어)?$")
 
 
-def _emb_raw(query, kind, doc_id, query_vector=None):
-    """문서 1개의 원 임베딩 유사도를 반환. 임베딩이 꺼졌으면 -1."""
-    if not E.available():
-        return -1.0
-    build = _recipe_texts if kind == "recipe" else _manual_texts
-    idx = E.index(kind, build)
-    if query_vector is None:
-        query_vector = E.encode_query(query)
-    raw = idx.scores(query_vector)
-    return raw.get(doc_id, -1.0)
+def _build_document_names():
+    names = defaultdict(list)
+    for kind, rows in _DOCUMENT_ROWS.items():
+        for row in rows:
+            title = re.sub(r"\s*\((?:내부|출시 예정)\)$", "", row["title"])
+            terms = (title, row["title"], *row.get("aliases", []))
+            if kind == "recipe" and row["label"] == "신메뉴":
+                terms += (row["label"],)
+            keys = {N.document_subject(term)[0] for term in terms}
+            for key in keys - {""}:
+                names[key].append((kind, row))
+    return names
+
+
+_DOCUMENT_NAMES = _build_document_names()
+_DOCUMENT_ANCHORS = [
+    (re.compile(r"(?<![가-힣a-z0-9])" + r"\s*".join(map(re.escape, name))
+                + r"(?:에서|에는|에|은|는|이|가|을|를|의|도)?(?![가-힣a-z0-9])", re.IGNORECASE), matches)
+    for name, matches in _DOCUMENT_NAMES.items()
+    if len(name) >= 3 and name not in N.GENERIC_MENU_TERMS
+]
+
+
+def _document_anchors(query, subject):
+    if (not _DOCUMENT_DESCRIPTION.search(subject) or _NEGATED_DOCUMENT.search(subject)
+            or N.has_document_label(subject)):
+        return set()
+    return {(kind, row["id"]) for pattern, matches in _DOCUMENT_ANCHORS if pattern.search(query)
+            for kind, row in matches if row["is_public"]}
+
+
+_MANUAL_TOPICS = {
+    row["id"]: (
+        {N.manual_topic(t) for t in (row["title"], row["category2"], *row.get("aliases", []))},
+        {N.manual_topic(t) for t in row["body"]},
+    )
+    for row in MANUALS if row["is_public"]
+}
+
+
+def _manual_topic_matches(query, requested_kind, subject):
+    """제목이 아닌 업무 질문은 매뉴얼의 분류·별칭·본문으로 근거를 찾는다."""
+    if requested_kind or not N.is_manual_task(query) or _NEGATED_DOCUMENT.search(subject):
+        return {}
+    topic = N.manual_topic(query)
+    if len(topic) < 2:
+        return {}
+    matches = {}
+    for id_, (titles, body) in _MANUAL_TOPICS.items():
+        if topic in titles:
+            matches[id_] = 2
+        elif any(topic in term for term in titles | body):
+            matches[id_] = 1
+    return matches
+
+
+def document_intent(query):
+    subject, requested_kind, _ = N.document_subject(query)
+    if requested_kind and subject:
+        return requested_kind
+    matches = _DOCUMENT_NAMES.get(subject, ())
+    kinds = {kind for kind, _ in matches}
+    if len(kinds) == 1:
+        return next(iter(kinds))
+    if subject in _MISSING_RECIPE_VARIANTS or N.coffee_type(subject) or _INGREDIENT_QUESTION.fullmatch(subject):
+        return "recipe"
+    if _manual_topic_matches(query, requested_kind, subject):
+        return "manual"
+    anchored_kinds = {kind for kind, _ in _document_anchors(query, subject)}
+    if len(anchored_kinds) == 1:
+        return next(iter(anchored_kinds))
+    return None
+
+
+def _document_hit(kind, row, brand_id, sizes=()):
+    title = row["title"]
+    if not row["is_public"]:
+        return {"kind": kind, "title": title, "private": True}
+    result = {"kind": kind, "id": row["id"], "title": title,
+              "category": f'{row["category1"]} > {row["category2"]}', "label": row["label"]}
+    if kind == "recipe":
+        result.update(ingredients=row["ingredients"], steps=row["steps"], sizes_unavailable=list(sizes),
+                      path=path_for(kind, brand_id, keyword=title, id=row["id"]))
+    else:
+        result.update(body=row["body"], path=path_for(kind, brand_id, id=row["id"]))
+    return result
+
+
+def document_scores(query_vector, kind):
+    """공개 문서 ID별 원본 코사인 유사도. 평가 스크립트와 검색에서 같은 점수를 쓴다."""
+    rows = _DOCUMENT_ROWS[kind]
+    raw = E.index(kind, _DOCUMENT_INDEX_BUILDERS[kind]).scores(query_vector)
+    return {row["id"]: raw[row["id"]] for row in rows if row["is_public"]}
+
+
+def _recipe_group_result(subject, brand_id, sizes):
+    """재료 또는 온도로 요청한 범위에 맞는 등록 음료를 찾는다."""
+    ingredient = _INGREDIENT_QUESTION.fullmatch(subject)
+    if ingredient:
+        name = ingredient.group(1)
+        titles = [
+            row["title"] for row in RECIPES
+            if row["is_public"] and row["category1"] == "음료"
+            and any(
+                name in (word, re.sub(r"(?:청|시럽|퓨레|퓌레|파우더|원액|분말|소스)$", "", word))
+                for item in row["ingredients"] if (word := item.partition(" ")[0])
+            )
+        ]
+        return {"kind": "recipe", "matched_ingredient": name, "candidates": titles} if titles else None
+
+    coffee = N.coffee_type(subject)
+    if not coffee:
+        return None
+    family, temperature = coffee
+    rows = [
+        row for row in RECIPES if row["is_public"] and row["category2"] == "커피"
+        and (family == "커피" or family in row["title"])
+        and (temperature is None or any(item.startswith("얼음") for item in row["ingredients"]) == (temperature == "cold"))
+    ]
+    if len(rows) == 1:
+        return _document_hit("recipe", rows[0], brand_id, sizes)
+    if rows:
+        return {"kind": "recipe", "uncertain": True, "candidates": [row["title"] for row in rows]}
+    return None
+
 
 def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
-    hits = []
-    if kind in ("any", "recipe"):
-        emb = _emb_scores("recipe", _recipe_texts, query, query_vector)
-        for r in RECIPES:
-            kw = _score(query, [r["title"], *r["aliases"]])
-            # 키워드 히트가 있으면 임베딩 합산. 히트가 없거나 잡음(1~2.9점 bigram 겹침)이면,
-            # 질문 자체의 임베딩 유사도가 높을 때만(뜻으로 찾는 질문: '우유 들어간 음료'→카페라떼) 답한다.
-            # '오렌지라떼'처럼 없는 메뉴 이름(잡음 kw + 중간 유사도)은 0점 처리 (동의어 규칙 3)
-            if kw >= 3:
-                s = _kw(kw, emb) + emb.get(r["id"], 0)
-            elif kw == 0:
-                # 키워드 히트가 아예 없으면 뜻으로 찾는 질문일 수 있음: 원 유사도가 충분히 높으면 답한다
-                s = emb.get(r["id"], 0) if _emb_raw(query, "recipe", r["id"], query_vector) >= EMB_RAW_GATE else 0.0
-            else:
-                # 잡음 구간(1~2.9점: 없는 메뉴 이름의 부분 겹침, 예: 오렌지라떼의 '라떼')은 차단
-                s = 0.0
-            if s >= 1.5:
-                hits.append((s, {"kind": "recipe", "id": r["id"], "title": r["title"],
-                                 "category": f'{r["category1"]} > {r["category2"]}', "label": r["label"],
-                                 "ingredients": r["ingredients"], "steps": r["steps"],
-                                 "path": path_for("recipe", brand_id, keyword=r["title"], id=r["id"])}))
-    if kind in ("any", "manual"):
-        emb = _emb_scores("manual", _manual_texts, query, query_vector)
-        for m in MANUALS:
-            s = _kw(_score(query, [m["title"], *m.get("aliases", []), m["category1"], m["category2"]] + m["body"]), emb) + emb.get(m["id"], 0)
-            if s >= 1.5:
-                hits.append((s, {"kind": "manual", "id": m["id"], "title": m["title"], "category": f'{m["category1"]} > {m["category2"]}', "label": m["label"],
-                                 "body": m["body"], "path": path_for("manual", brand_id, id=m["id"])}))
-    hits.sort(key=lambda x: -x[0])
-    src = {("recipe", r["id"]): r for r in RECIPES} | {("manual", m["id"]): m for m in MANUALS}
-    out = []
-    for i, (_, h) in enumerate(hits):
-        if src[(h["kind"], h["id"])]["is_public"]:
-            out.append(h)
-        elif i == 0:
-            out.append({"kind": h["kind"], "title": h["title"], "private": True})
-        if len(out) >= limit:
-            break
-    return out
+    """등록 이름을 확인하고, 설명형 질문에만 원본 유사도 기준을 적용한다."""
+    if limit <= 0:
+        return []
+    subject, requested_kind, sizes = N.document_subject(query)
+    if requested_kind and kind not in ("any", requested_kind):
+        return []
+    kind = requested_kind or kind
+    if _OTHER_BRAND.search(query):
+        return [{"kind": kind, "out_of_scope": True}]
+    if _DOCUMENT_EDIT.search(query):
+        return [{"kind": kind, "edit_unavailable": True}]
+    if kind in ("any", "recipe") and subject in _MISSING_RECIPE_VARIANTS:
+        return [{"kind": "recipe", "title": "카페라떼", "variant_unavailable": "아이스", "sizes_unavailable": list(sizes)}]
+    matches = [(name, row) for name, row in _DOCUMENT_NAMES.get(subject, ()) if kind in ("any", name)]
+    term, candidates = N.generic_menu_candidates(query) if kind != "manual" else (None, [])
+    if term == subject and term != "라테":
+        return [{"kind": "recipe", "uncertain": True, "title": subject, "candidates": candidates}]
+    if len(matches) == 1:
+        name, row = matches[0]
+        return [_document_hit(name, row, brand_id, sizes)]
+    if len(matches) > 1:
+        return [{"kind": kind, "uncertain": True, "title": subject,
+                 "candidates": [row["title"] for _, row in matches if row["is_public"]]}]
+    if kind in ("any", "recipe") and (group := _recipe_group_result(subject, brand_id, sizes)):
+        return [group]
+
+    anchors = _document_anchors(query, subject)
+    manual_topics = _manual_topic_matches(query, requested_kind, subject) if kind != "recipe" else {}
+    if not anchors and not manual_topics:
+        return []
+    if E.MODEL_NAME == E.SROBERTA and E.available():
+        if query_vector is None:
+            query_vector = E.encode_query(query)
+        scores = {
+            (name, id_): score for name in _DOCUMENT_ROWS if kind in ("any", name)
+            for id_, score in document_scores(query_vector, name).items()
+        }
+        best_kind, best_id = max(scores, key=scores.get)
+        has_evidence = (best_kind, best_id) in anchors or (best_kind == "manual" and best_id in manual_topics)
+        if has_evidence and E.passes_gate(scores, best_kind):
+            row = next(row for row in _DOCUMENT_ROWS[best_kind] if row["id"] == best_id)
+            return [_document_hit(best_kind, row, brand_id, sizes)]
+    if manual_topics:
+        best = max(manual_topics.values())
+        ids = [id_ for id_, score in manual_topics.items() if score == best]
+        if len(ids) == 1:
+            row = next(row for row in MANUALS if row["id"] == ids[0])
+            return [_document_hit("manual", row, brand_id)]
+    return []
 
 
 # ---------------- 도구 2: 리뷰 집계 ----------------
-def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None, sentiment=None):
+def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None,
+                     sentiment=None, exclude_sentiment=None, platform=None, rating=None,
+                     rating_min=None, rating_max=None, has_reply=None, category=None):
     targets = None
     if shop or shops is not None:
         targets = list(dict.fromkeys(([shop] if shop else []) + (shops or [])))
-    scope = {"region": region, "shops": (",".join(targets) or ",") if targets is not None else None}
+    scope = {"region": region, "shops": (",".join(targets) or ",") if targets is not None else None,
+             "sentiment": sentiment, "exclude_sentiment": exclude_sentiment, "platform": platform,
+             "rating": rating, "rating_min": rating_min, "rating_max": rating_max, "category": category,
+             "has_reply": str(has_reply).lower() if has_reply is not None else None}
     rows = [
         r for r in REVIEWS
         if date_from <= r["date"] <= date_to
         and (region is None or region == r["region"])
         and (targets is None or r["shop"] in targets)
         and (sentiment is None or r["sentiment"] == sentiment)
+        and (exclude_sentiment is None or r["sentiment"] != exclude_sentiment)
+        and (platform is None or r["platform"] == platform)
+        and (rating is None or r["rating"] == rating)
+        and (rating_min is None or (r["rating"] is not None and r["rating"] >= rating_min))
+        and (rating_max is None or (r["rating"] is not None and r["rating"] <= rating_max))
+        and (has_reply is None or r["has_reply"] is has_reply)
+        and (category is None or category in r["categories"])
     ]
     by_shop = defaultdict(list)
     for r in rows:
@@ -417,9 +557,11 @@ def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None
     # 등록되지 않은 매장명이 들어오면 후보를 함께 돌려줘서 AI 모드도 되물을 수 있게 한다.
     unknown_shops = [{"name": name, "candidates": shop_candidates(name)}
                      for name in (targets or []) if name not in SHOP_NAMES]
+    ratings = [row["rating"] for row in rows if row["rating"] is not None]
     return {"period": f"{date_from} ~ {date_to}", "total_reviews": len(rows), "worst_first": ranking,
+            "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None, "rated_count": len(ratings),
             "unknown_shops": unknown_shops,
-            "filters": {"region": region, "shops": targets},
+            "filters": {**scope, "shops": targets, "has_reply": has_reply},
             "screen_path": path_for("review_by_shop", brand_id, start=date_from, end=date_to, **scope)}
 
 

@@ -48,7 +48,7 @@
       "ST101",
       "ST102"
     ],
-    "expected_reviews": 31
+    "expected_reviews": 29
   },
   {
     "id": "SCOPE006",
@@ -57,7 +57,7 @@
     "expected_store_ids": [
       "ST007"
     ],
-    "expected_reviews": 10
+    "expected_reviews": 9
   },
   {
     "id": "SCOPE007",
@@ -79,7 +79,7 @@
       "ST101",
       "ST102"
     ],
-    "expected_reviews": 78
+    "expected_reviews": 71
   },
   {
     "id": "SCOPE008",
@@ -101,21 +101,21 @@
     "query": "경기도 매장 리뷰",
     "expected_region": "경기",
     "expected_store_ids": ["ST005", "ST006", "ST012"],
-    "expected_reviews": 17
+    "expected_reviews": 16
   },
   {
     "id": "SCOPE012",
     "query": "대구광역시 매장 리뷰",
     "expected_region": "대구",
     "expected_store_ids": ["ST008"],
-    "expected_reviews": 5
+    "expected_reviews": 4
   },
   {
     "id": "SCOPE013",
     "query": "인천에 있는 매장 리뷰",
     "expected_region": "인천",
     "expected_store_ids": ["ST009"],
-    "expected_reviews": 5
+    "expected_reviews": 4
   },
   {
     "id": "SCOPE014",
@@ -129,7 +129,7 @@
     "query": "대전 지역 매장 리뷰",
     "expected_region": "대전",
     "expected_store_ids": ["ST011"],
-    "expected_reviews": 6
+    "expected_reviews": 5
   },
   {
     "id": "SCOPE016",

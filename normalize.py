@@ -117,6 +117,29 @@ def has_filter(text):
     return None
 
 
+def review_filters(text):
+    """조회 도구가 지원하는 감정·플랫폼·별점·답글 조건을 추출한다."""
+    filters = {}
+    if re.search(r"부정\s*(?:아닌|제외)", text):
+        filters["exclude_sentiment"] = "부정"
+    elif sentiment := has_filter(text):
+        filters["sentiment"] = sentiment[0]
+    platform = re.search(r"(?:네이버|카카오(?:맵)?)(?=\s*(?:플레이스|리뷰|후기|부정|긍정|별점|에서|의|만|$))", text)
+    if platform:
+        filters["platform"] = "네이버" if platform.group() == "네이버" else "카카오맵"
+    rating = re.search(r"(?<![\d.])(?:별점\s*)?([1-5])\s*점\s*(이하|이상|(?=리뷰|후기)|$)", text)
+    if rating:
+        key = {"이하": "rating_max", "이상": "rating_min"}.get(rating.group(2), "rating")
+        filters[key] = int(rating.group(1))
+    elif re.search(r"별\s*(?:하나|한\s*개)", text):
+        filters["rating"] = 1
+    if re.search(r"답글\s*(?:안\s*단|안\s*달린|없는|미작성)", text):
+        filters["has_reply"] = False
+    if re.search(r"직원\s*응대\s*관련", text):
+        filters["category"] = "서비스"
+    return filters
+
+
 # 공통 메뉴 조각: 이 조각만으로 질문하면 특정 메뉴 지정이 아니라 종류 질문으로 본다.
 GENERIC_MENU_TERMS = ("라떼", "라테", "아메리카노", "프라페", "스무디", "에이드", "티", "주스")
 
@@ -153,3 +176,89 @@ def review_signal(text):
     """리뷰 조회 신호 단어를 반환(없으면 None). agent._intent와 tools._score가 같이 쓴다."""
     t = text or ""
     return next((term for term in REVIEW_WORDS if term in t), None)
+
+
+# 문서 제목·별칭 조회에서만 사용하는 질문 바깥 표현이다.
+_DOCUMENT_LABELS = {"레시피": "recipe", "렛시피": "recipe", "recipe": "recipe",
+                    "매뉴얼": "manual", "가이드": "manual", "manual": "manual"}
+_DOCUMENT_LABEL = re.compile(r"^(레시피|렛시피|recipe|매뉴얼|가이드|manual)|(레시피|렛시피|recipe|매뉴얼|가이드|manual)$")
+_DOCUMENT_REQUEST = re.compile(
+    r"^(?:혹시|아침에)|(?:(?:좀)?알려(?:주실수있을까요|주실수있나요|주세요|줘|줄래)|"
+    r"보여(?:주세요|줘|줄래)|찾아(?:주세요|줘)|"
+    r"만들어(?:주세요|줘)|어떻게만들(?:어야해|어|지)|어떻게만드(?:는지|나요)|어떻게해|만드는(?:법|방법)|제조법|"
+    r"몇샷(?:이야|들어가)|물얼마나넣어|뭐해야돼|뭐부터해|할일|방법|부탁해요|부탁해)$"
+)
+_RECIPE_SIZE = re.compile(r"\b[RSML]\b", re.IGNORECASE | re.ASCII)
+
+
+def has_document_label(subject):
+    return any(label in subject for label in _DOCUMENT_LABELS)
+
+
+def document_subject(text):
+    """요청어를 양 끝에서만 제거하고, 문서 종류와 명시된 사이즈를 따로 반환한다."""
+    sizes = tuple(dict.fromkeys(match.upper() for match in _RECIPE_SIZE.findall(text)))
+    subject = re.sub(r"[\s.!?·…]", "", _RECIPE_SIZE.sub("", text.lower()))
+    while True:
+        trimmed = _DOCUMENT_REQUEST.sub("", subject)
+        if trimmed == subject:
+            break
+        subject = trimmed
+    label = _DOCUMENT_LABEL.search(subject)
+    if label:
+        return subject[:label.start()] + subject[label.end():], _DOCUMENT_LABELS[label.group()], sizes
+    return subject, None, sizes
+
+
+# 업무 표현과 매뉴얼 데이터에 같은 정규화를 적용한다.
+_MANUAL_EQUIVALENTS = (
+    (r"(?:(?:매장|가게)(?:의)?(?:문)?|문)(?:을)?열(?:때|기전에?)|(?:매장|가게)?(?:오픈|개점)|영업(?:을)?시작", "오픈"),
+    (r"(?:(?:매장|가게)(?:의)?(?:문)?|문)(?:을)?닫(?:을때|기전에?)|(?:매장|가게)?(?:마감|폐점)|"
+     r"영업(?:이|을)?(?:종료|끝(?:나고|난후|난뒤|날때))", "마감"),
+    (r"손(?:을)?(?:씻(?:는|기|고|어야|어)|세척|씻)", "손세척"),
+    (r"(?:에스프레소|커피)(?:머신|기계|기기)", "머신"),
+    (r"머신(?:세척|청소|관리|클리닝)", "머신청소"),
+    (r"(?:손님|고객)?(?:컴플레인|클레임|불만|항의)", "클레임"),
+    (r"클레임(?:대응|응대|처리)", "클레임응대"),
+)
+_MANUAL_REQUEST_WORDS = re.compile(
+    r"^(?:출근(?:하고|해서)|아침에)|"
+    r"(?:(?:이|가)?궁금(?:해요|해|합니다)|(?:할|확인할|점검할|체크할|챙길|지킬)(?:사항|항목|것|일)|"
+    r"하는(?:법|순서)|(?:대응)?방법|(?:교육|참고)?자료|주의할점|정리할것|뭐해|뭐할까|뭐해야(?:해|돼)|"
+    r"(?:순서|규칙|수칙|규정|기준|주기|간격|빈도|요령|절차|안내|주의사항|필수사항)(?:은|는|이|가)?|"
+    r"기?전에?|할때|때|지킬|법)$"
+)
+_MANUAL_TASK_SIGNAL = re.compile(
+    r"규칙|수칙|규정|기준|주기|간격|빈도|요령|자료|주의|체크리스트|절차|방법|순서|어떻게|"
+    r"(?:할|챙길)(?:때|일|것|사항|항목)|뭐(?:해|부터|해야)|기전|준비|정리|"
+    r"(?:머신|기기|기계)(?:세척|청소|관리|클리닝)|(?:대응|응대)법"
+)
+_COLD_MODIFIER = r"아이스|차가운|찬|시원한|얼음(?:을)?(?:넣은|넣는|들어간)"
+_HOT_MODIFIER = r"따뜻한|뜨거운|핫"
+_COFFEE_TYPE = re.compile(
+    rf"(?:(?:{_COLD_MODIFIER}|{_HOT_MODIFIER})(?:거|것|커피)?말고)?"
+    rf"(?:(?P<cold>{_COLD_MODIFIER})|(?P<hot>{_HOT_MODIFIER}))?(?P<family>커피|아메리카노)"
+)
+
+
+def manual_topic(text):
+    """매뉴얼의 업무 표현을 조회어와 같은 기준으로 정규화한다."""
+    subject, _, _ = document_subject(text)
+    for pattern, replacement in _MANUAL_EQUIVALENTS:
+        subject = re.sub(pattern, replacement, subject)
+    while (trimmed := _MANUAL_REQUEST_WORDS.sub("", subject)) != subject:
+        subject = trimmed
+    return subject
+
+
+def is_manual_task(text):
+    return bool(_MANUAL_TASK_SIGNAL.search(re.sub(r"\s+", "", text)))
+
+
+def coffee_type(subject):
+    """음료 분류와 온도를 읽는다. 온도를 제외한 메뉴 이름은 그대로 검사한다."""
+    match = _COFFEE_TYPE.fullmatch(subject)
+    if not match:
+        return None
+    temperature = "cold" if match["cold"] else "hot" if match["hot"] else None
+    return match["family"], temperature

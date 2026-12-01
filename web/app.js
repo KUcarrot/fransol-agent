@@ -98,11 +98,20 @@ const PAGES = {
     const start = q.start || dates[dates.length - 1], end = q.end || start;
     const shops = q.shops == null ? null : new Set(q.shops.split(","));
     const scope = new URLSearchParams();
-    for (const key of ["region", "shops"]) if (q[key] != null) scope.set(key, q[key]);
+    for (const key of ["region", "shops", "sentiment", "exclude_sentiment", "platform", "rating", "rating_min", "rating_max", "has_reply", "category"])
+      if (q[key] != null) scope.set(key, q[key]);
     const scopeSuffix = scope.toString() ? `&${scope}` : "";
     const rows = D.reviews.filter(r => r.date >= start && r.date <= end
       && (q.region == null || r.region === q.region)
-      && (shops == null || shops.has(r.shop)));
+      && (shops == null || shops.has(r.shop))
+      && (q.sentiment == null || r.sentiment === q.sentiment)
+      && (q.exclude_sentiment == null || r.sentiment !== q.exclude_sentiment)
+      && (q.platform == null || r.platform === q.platform)
+      && (q.rating == null || r.rating === Number(q.rating))
+      && (q.rating_min == null || (r.rating != null && r.rating >= Number(q.rating_min)))
+      && (q.rating_max == null || (r.rating != null && r.rating <= Number(q.rating_max)))
+      && (q.has_reply == null || String(r.has_reply) === q.has_reply)
+      && (q.category == null || r.categories.includes(q.category)));
     const by = Object.create(null);
     for (const r of rows) (by[r.shop] ||= []).push(r);
     const rank = Object.entries(by).map(([s, rs]) => {
