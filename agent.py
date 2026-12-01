@@ -99,6 +99,8 @@ def _answer(message, brand_id, role):
         return out
     if N.find_unsupported_period(message):
         return out   # 미지원 기간은 AI가 '최근 7일' 등으로 바꾸지 않게 규칙 답변 그대로
+    if _only_pointer(message):
+        return out   # '그거 어디서 봐?'처럼 가리키는 말뿐이면 AI가 대상을 지어내므로 보내지 않고 되묻는다
     try:
         parsed, sent = L.understand(message)
     except Exception as e:  # AI 연결 실패 → 규칙 답변 그대로
@@ -114,6 +116,16 @@ def _answer(message, brand_id, role):
     out2["mode"] = "llm"
     out2["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": sent, "parsed": parsed, "rewritten": rewritten}
     return out2
+
+
+_POINTER_WORDS = re.compile(r"그거|그것|그건|그게|이거|이것|이건|저거|저것|거기|여기|그|이|저")
+_POINTER_ASK = re.compile(r"어디서|어디|더|자세히|자세하게|좀|다시|봐|보여|알려|설명|해|줘|주세요|요|야|[?!.~]")
+
+
+def _only_pointer(message):
+    """'그거 어디서 봐?', '그거 더 자세히 알려줘'처럼 가리키는 말 말고는 내용이 없으면 True."""
+    n = T._norm(message)
+    return bool(_POINTER_WORDS.search(n)) and not _POINTER_ASK.sub("", _POINTER_WORDS.sub("", n))
 
 
 def _rewrite(p):
