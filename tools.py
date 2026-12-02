@@ -458,6 +458,24 @@ def _build_document_names():
 
 
 _DOCUMENT_NAMES = _build_document_names()
+
+
+def correct_recipe_request(query):
+    """등록명이 단일 공개 레시피를 가리킬 때 제조 요청어만 교정한다."""
+    words = query.split()
+    for i in range(len(words) - 1, 0, -1):
+        name = "".join(words[:i]).lower()
+        matches = _DOCUMENT_NAMES.get(name)
+        if not matches:
+            continue
+        kind, row = matches[0]
+        if len(matches) != 1 or kind != "recipe" or not row["is_public"] or name in N.GENERIC_MENU_TERMS:
+            return query
+        request = N.recipe_request_correction(" ".join(words[i:]).rstrip("?.!…").split())
+        return " ".join([*words[:i], request]) if request else query
+    return query
+
+
 _DOCUMENT_ANCHORS = [
     (re.compile(r"(?<![가-힣a-z0-9])" + r"\s*".join(map(re.escape, name))
                 + r"(?:에서|에는|에|은|는|이|가|을|를|의|도)?(?![가-힣a-z0-9])", re.IGNORECASE), matches)

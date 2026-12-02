@@ -29,7 +29,7 @@ def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
     pointed = _pointing(message, history or [])
     if pointed:
         return {"answer": pointed, "mode": "rule", "intent": "- (previous answer link)", "role": role}
-    message = _follow_up(N.fix_typos(message), history or [])
+    message = _follow_up(N.fix_typos(T.correct_recipe_request(message)), history or [])
     out = _answer(message, brand_id, role)
     if message != asked:
         out["understood_as"] = message
