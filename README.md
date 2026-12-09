@@ -49,6 +49,38 @@ python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
   - AI 연결이 안 되면(Ollama 꺼짐, 키 없음 등) 규칙 답변 그대로 나갑니다.
   - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, 기본 60).
 
+### Jeff와 JEV 의도 분류
+
+`POST /api/classify`는 질문의 업무 유형 한 개를 반환합니다. 지원 라벨은 `review`(매장리뷰 분석), `qsc`(매장점검), `manual`(매뉴얼), `recipe`(레시피), `education`(LMS)입니다. “교육 이수율 화면 어디야?”는 `education`으로 분류합니다.
+
+```bash
+curl -s http://127.0.0.1:8082/api/classify \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"교육 이수율 화면 어디야?"}'
+# {"category":"education"}
+```
+
+`INTENT_PROVIDER=jeff`는 로컬 Jeff를, `INTENT_PROVIDER=jev`는 TypeSafe JEV API를 사용합니다. 공통 전처리와 마스킹을 거친 질문 한 문장을 보냅니다. 빈 질문, 기존 규칙으로 확인된 범위 밖 요청, 비공개 문서 요청, 마스킹 검사에서 걸린 질문은 422를 반환합니다. 분류기가 꺼져 있거나 연결할 수 없으면 503을 반환합니다. 5개 선택지 중 하나를 고르는 PoC 경로이므로 모호하거나 범위 밖인 질문에는 호출 전에 별도 판별이 필요합니다. `/api/chat`은 기존 답변 경로를 사용합니다.
+
+**로컬 Jeff PoC**
+
+1. Python 3.12와 uv가 필요합니다. [Jeff v1.2](https://github.com/firelex/jeff/releases/tag/v1.2)를 준비하고, 실험에 사용한 체크포인트 `jeff-legacy/Jeff-Qwen3.5-0.8B`의 `d86f657f503245be5291e3c69e573bf48033aa50` 리비전을 로컬에 내려받습니다.
+2. 이 저장소에서 `python -m evaluation.stage_jeff_adapter <로컬 LoRA 학습 결과 폴더>`로 실험 어댑터를 `output/jeff-adapters/fransol`에 준비합니다. 체크포인트와 어댑터 가중치는 각 환경에 준비합니다.
+3. Jeff 체크아웃에서 Jeff 서버를 실행합니다. 아래 경로에는 각 환경의 절대 경로를 넣습니다. GPU 환경에서는 `JEFF_DEVICE=cuda`를 사용할 수 있습니다.
+
+   ```bash
+   JEFF_CHECKPOINT=/path/to/jeff-checkpoint \
+   JEFF_ADAPTERS=/path/to/fransol-agent/output/jeff-adapters \
+   JEFF_DEVICE=cpu JEFF_LORA_PRECISION=float32 PORT=8765 \
+     uv run --no-default-groups --extra lora jeff-serve
+   ```
+
+4. 프랜솔 서버 실행 시 `INTENT_PROVIDER=jeff`를 설정합니다. 기본 모델 이름은 `fransol`이고, Jeff의 기본 체크포인트로 시험할 때는 `JEFF_MODEL=jeff`를 설정합니다. 다른 로컬 포트를 사용하면 프랜솔 서버의 `JEFF_PORT`도 함께 지정합니다.
+
+**TypeSafe JEV 전환**
+
+프랜솔 서버에 `INTENT_PROVIDER=jev`와 `TYPESAFE_API_KEY`를 설정합니다. 기본 모델은 `jev-latest`이고, `JEV_MODEL`로 버전을 지정할 수 있습니다. 호출 주소는 TypeSafe의 [System One API](https://docs.typesafe.ai/api/system-one)입니다.
+
 ### AI가 하는 일 (질문 이해만)
 
 ```

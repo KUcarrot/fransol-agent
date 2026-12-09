@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 import agent
 import embed as E
+import intent_classifier as C
 import llm as L
 import mask as M
 import tools as T
@@ -28,6 +29,14 @@ class ChatIn(BaseModel):
     history: list[dict] = []
     brand_id: int = 298
     role: str = T.DEFAULT_ROLE   # staff=본사직원, master=본부 마스터
+
+
+class ClassifyIn(BaseModel):
+    message: str
+
+
+class ClassifyOut(BaseModel):
+    category: C.Category
 
 
 # 질문 기록: 가린 질문만 저장한다 (원래 질문·기호 짝은 저장하지 않음). QUESTION_LOG=off 로 끔.
@@ -53,13 +62,24 @@ def chat(body: ChatIn):
     return out
 
 
+@app.post("/api/classify", response_model=ClassifyOut)
+def classify(body: ClassifyIn):
+    try:
+        return {"category": C.classify(body.message)}
+    except C.QuestionRejected as error:
+        raise HTTPException(422, str(error)) from None
+    except C.ClassificationUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+
+
 @app.get("/api/info")
 def info():
     search = "embedding" if E.available() else "keyword"
     return {"mode": agent.MODE, "llm": L.PROVIDER_NAME, "model": L.model_name(), "llm_route": agent.LLM_ROUTE,
             "today": T.TODAY.isoformat(),
             "search": search, "embedding_model": E.MODEL_NAME if search == "embedding" else None,
-            "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE]}
+            "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE],
+            "intent_provider": C.provider_name()}
 
 
 DATASETS = {"menu": lambda: T.MENU, "recipes": lambda: T.RECIPES, "manuals": lambda: T.MANUALS,
