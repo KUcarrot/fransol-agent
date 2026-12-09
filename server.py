@@ -31,14 +31,6 @@ class ChatIn(BaseModel):
     role: str = T.DEFAULT_ROLE   # staff=본사직원, master=본부 마스터
 
 
-class ClassifyIn(BaseModel):
-    message: str
-
-
-class ClassifyOut(BaseModel):
-    category: C.Category
-
-
 # 질문 기록: 가린 질문만 저장한다 (원래 질문·기호 짝은 저장하지 않음). QUESTION_LOG=off 로 끔.
 QUESTION_LOG = os.environ.get("QUESTION_LOG", str(Path(__file__).parent / "output" / "question_log.jsonl"))
 
@@ -60,16 +52,6 @@ def chat(body: ChatIn):
     out = agent.reply(message, body.history, body.brand_id, body.role)
     _log_question(message, out)
     return out
-
-
-@app.post("/api/classify", response_model=ClassifyOut)
-def classify(body: ClassifyIn):
-    try:
-        return {"category": C.classify(body.message)}
-    except C.QuestionRejected as error:
-        raise HTTPException(422, str(error)) from None
-    except C.ClassificationUnavailable as error:
-        raise HTTPException(503, str(error)) from None
 
 
 @app.get("/api/info")

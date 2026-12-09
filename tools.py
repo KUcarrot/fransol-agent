@@ -1060,11 +1060,11 @@ def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=298):
 CREATE_WORDS = ["만들", "생성", "새로", "추가", "등록"]
 
 
-def literal_menu(query):
+def literal_menu(query, *, menus=None):
     """메뉴명과 구체적인 키워드가 질문에 직접 들어간 경우 찾는다."""
     n = _norm(query)
     matches = []
-    for menu in MENU:
+    for menu in MENU if menus is None else menus:
         name = re.sub(r"^\[\d단계\]\s*", "", menu["name"])
         names = [_norm(word) for word in (name, *menu["keywords"])]
         hits = [(n.rfind(word) + len(word), len(word)) for word in names
@@ -1097,10 +1097,13 @@ def _menu_result(menu, query, brand_id):
     }
 
 
-def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
+def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, group=None):
     """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다.
     메뉴 이름·구체적인 키워드가 질문에 그대로 있으면 두 모드 모두 그 메뉴 ('QSC 점검표 만들기' → 점검표, QSC 대시보드 아님)."""
-    direct = literal_menu(query)
+    menus = MENU if group is None else [
+        menu for menu in MENU if menu["group"].split(" > ", 1)[0] == group
+    ]
+    direct = literal_menu(query, menus=menus)
     if direct is not None:
         if can_see(direct, role):
             return [_menu_result(direct, query, brand_id)][:limit]
@@ -1112,23 +1115,23 @@ def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=No
         if query_vector is None:
             query_vector = E.encode_query(query)
         raw = E.index("menu", _menu_texts).scores(query_vector)
-        allowed = {menu["id"]: menu for menu in MENU if can_see(menu, role)}
+        allowed = {menu["id"]: menu for menu in menus if can_see(menu, role)}
         scores = {key: value for key, value in raw.items() if key in allowed}
         if not E.passes_gate(scores, "menu"):
             # 뜻으로는 확신이 없어도 메뉴 이름·키워드가 질문에 분명히 있으면 그 메뉴로 답한다 ('노무 화면 어디야?')
-            words = _keyword_screens(query, brand_id, limit, role, emb={}, minimum=MENU_KEYWORD_FALLBACK)
+            words = _keyword_screens(query, brand_id, limit, role, emb={}, minimum=MENU_KEYWORD_FALLBACK, menus=menus)
             return words or {"uncertain": True}
         best = max(scores, key=scores.get)
         return [_menu_result(allowed[best], query, brand_id)][:limit]
-    return _keyword_screens(query, brand_id, limit, role, emb=_emb_scores("menu", _menu_texts, query, query_vector))
+    return _keyword_screens(query, brand_id, limit, role, emb=_emb_scores("menu", _menu_texts, query, query_vector), menus=menus)
 
 
 MENU_KEYWORD_FALLBACK = 2.0   # 임베딩이 확신하지 못할 때 키워드만으로 답할 최소 점수
 
 
-def _keyword_screens(query, brand_id, limit, role, emb, minimum=1.5):
+def _keyword_screens(query, brand_id, limit, role, emb, minimum=1.5, *, menus):
     scored = []
-    for m in MENU:
+    for m in menus:
         s = _kw(_score(query, [m["name"], *m["keywords"]]) + 0.5 * _score(query, [m["desc"]]), emb) + emb.get(m["id"], 0)
         if s > minimum:
             scored.append((s, m))

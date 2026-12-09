@@ -31,7 +31,9 @@
   document.getElementById("ask").onsubmit = e => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); };
 
   fetch("/api/info").then(r => r.json()).then(i => {
-    document.getElementById("mode").textContent = i.mode === "llm" ? `기본 모드 + AI(${i.llm} · ${i.model})` : `기본 모드(${i.search === "embedding" ? "임베딩 검색" : "키워드"}) · AI 미연결`;
+    const mode = i.mode === "llm" ? `기본 모드 + AI(${i.llm} · ${i.model})` : `기본 모드(${i.search === "embedding" ? "임베딩 검색" : "키워드"})`;
+    const classifier = { jeff: "Jeff", jev: "Jev" }[i.intent_provider];
+    document.getElementById("mode").textContent = classifier ? `${mode} · ${classifier} 분류` : mode;
   });
   add("a", "안녕하세요! 프랜솔 AI 도우미예요.\n레시피·매뉴얼 검색, 리뷰·QSC 요약, 메뉴 위치 안내를 도와드려요.");
 
@@ -58,7 +60,16 @@
       const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, history, brand_id: 298, role: "staff" }) });
       const out = await r.json();
-      wait.remove(); add("a", out.answer);
+      wait.remove();
+      const answer = add("a", out.answer);
+      if (out.classification) {
+        const result = document.createElement("small");
+        result.className = "classification";
+        const provider = out.classification.provider === "jeff" ? "Jeff" : "Jev";
+        result.textContent = `${provider} 분류 · ${out.classification.category}`;
+        answer.appendChild(result);
+        msgs.scrollTop = msgs.scrollHeight;
+      }
       history.push({ role: "user", content: text }, { role: "assistant", content: out.answer });
       // 두 번 연속 이해하지 못하면 상담원 연결을 권한다.
       unsure = UNSURE.some(p => out.answer.startsWith(p)) ? unsure + 1 : 0;

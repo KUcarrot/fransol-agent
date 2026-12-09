@@ -10,6 +10,7 @@ import os
 import re
 
 import embed as E
+import intent_classifier as C
 import llm as L
 import normalize as N
 import tools as T
@@ -106,11 +107,18 @@ def _answer(message, brand_id, role):
     except Exception as e:  # AI 연결 실패 → 규칙 답변 그대로
         out["llm"] = {"provider": L.PROVIDER_NAME, "error": type(e).__name__}
         return out
-    rewritten = _rewrite(parsed) if parsed else None
+    classification = out.get("classification")
+    # A rewrite for another task can discard conditions needed by the selected route.
+    rewritten = _rewrite(parsed) if parsed and (
+        not classification or parsed["intent"] == classification["category"]
+    ) else None
     if not rewritten:
         out["llm"] = {"provider": L.PROVIDER_NAME, "sent": sent, "parsed": parsed}
         return out
-    out2 = _rule(rewritten, brand_id, role, intent=parsed["intent"])
+    intent = classification["category"] if classification else parsed["intent"]
+    out2 = _rule(rewritten, brand_id, role, intent=intent, classification=classification)
+    if classification:
+        out2["classification"] = classification
     if out2["answer"].startswith(UNSURE_PREFIXES) and not unsure:
         return out   # AI 조건으로도 못 찾으면 원래 규칙 답변
     out2["mode"] = "llm"
@@ -526,7 +534,7 @@ def _period_compare(msg, n, brand_id, role):
     return {"answer": "\n".join(lines), "intent": "review (period compare)"}
 
 
-def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
+def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None, *, classification=None):
     """intent를 주면(AI가 판단한 질문 유형) 유형 판단을 건너뛰고 그 유형으로 답한다."""
     n = T._norm(msg)
     # 범위 밖 요청(삭제·숨김·연락처·예측)은 질문 유형 판단보다 먼저 확인: 임베딩이 의도를 다르게 분류해도 거절 안내가 유지되도록
@@ -555,8 +563,20 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     if asked and N.review_signal(msg) and T.resolve_date_range(msg)[2] == "최근 7일":
         return {"answer": f"'{asked}' 기간 조회는 아직 지원하지 않아요. 어제·이번 주·이번 달·최근 30일 중에서 말씀해 주세요.",
                 "mode": "rule", "intent": "review (unsupported period)"}
+    provider = C.provider_name()
+    if not intent and provider in {"jeff", "jev"} and not _only_pointer(msg):
+        try:
+            intent = C.classify(msg)
+        except (C.QuestionRejected, C.ClassificationUnavailable):
+            pass
+        else:
+            classification = {"provider": provider, "category": intent}
     query_vector = E.encode_query(msg) if E.available() else None
-    if intent:
+    if classification:
+        location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", *HOWTO_WORDS)
+        is_where = intent == "education" or any(word in n for word in location_words)
+        how = classification["provider"]
+    elif intent:
         is_where, how = intent == "screen", "llm"
     elif query_vector is not None and E.MODEL_NAME == E.SROBERTA:
         location_words = ("어디", "화면", "페이지", "위치", "링크", "메뉴경로", "사이드바", "확인하고싶", "보내려면", *HOWTO_WORDS)
@@ -576,6 +596,8 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
     else:
         out = _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector)
     out.setdefault("intent", f"{intent or '-'} ({how})")
+    if classification:
+        out["classification"] = classification
     out["search"] = "embedding" if query_vector is not None else "keyword"
     out["role"] = role
     return out
@@ -912,7 +934,8 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
     if intent == "screen" and _REVIEW_SCREEN_REQUEST.search(n):
         screens = T.find_screen(T.menu_by_id("review_by_shop")["name"], brand_id, role=role)
     else:
-        screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector)
+        group = "교육시스템(LMS)" if intent == "education" else None
+        screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector, group=group)
     if isinstance(screens, dict) and screens.get("uncertain"):
         if query_vector is not None and intent == "screen":
             hits = T.search_docs(msg, "manual", brand_id, role=role, query_vector=query_vector)
