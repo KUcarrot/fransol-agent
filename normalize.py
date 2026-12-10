@@ -282,6 +282,7 @@ def review_signal(text):
 _DOCUMENT_LABELS = {"레시피": "recipe", "렛시피": "recipe", "recipe": "recipe",
                     "매뉴얼": "manual", "가이드": "manual", "manual": "manual"}
 _DOCUMENT_LABEL = re.compile(r"^(레시피|렛시피|recipe|매뉴얼|가이드|manual)|(레시피|렛시피|recipe|매뉴얼|가이드|manual)$")
+_DOCUMENT_QUESTION = re.compile(r"(레시피|렛시피|recipe|매뉴얼|가이드|manual)(?:은|는|이|가)?(?:뭐야|뭐예요|뭔가요|무엇인가요)$")
 _DOCUMENT_REQUEST = re.compile(
     r"^(?:혹시|아침에)|(?:(?:좀)?알려(?:주실수있을까요|주실수있나요|주세요|줘|줄래)|"
     r"보여(?:주세요|줘|줄래)|찾아(?:주세요|줘)|"
@@ -299,6 +300,7 @@ def document_subject(text):
     """요청어를 양 끝에서만 제거하고, 문서 종류와 명시된 사이즈를 따로 반환한다."""
     sizes = tuple(dict.fromkeys(match.upper() for match in _RECIPE_SIZE.findall(text)))
     subject = re.sub(r"[\s.!?·…]", "", _RECIPE_SIZE.sub("", text.lower()))
+    subject = _DOCUMENT_QUESTION.sub(r"\1", subject)
     while True:
         trimmed = _DOCUMENT_REQUEST.sub("", subject)
         if trimmed == subject:
