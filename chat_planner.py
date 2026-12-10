@@ -59,7 +59,11 @@ missing: 되묻기가 필요하면 shop, period, document, menu 중 해당하는
 
 
 class PlanningUnavailable(RuntimeError):
-    """The configured LLM could not return a response."""
+    """A validated action plan could not be obtained."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
 
 
 def _complete(system, question, schema):
@@ -67,20 +71,24 @@ def _complete(system, question, schema):
         provider = L.provider()
         if provider is not None:
             return provider.complete_json(system, (), question, schema=schema)
+    except TimeoutError as error:
+        raise PlanningUnavailable("planner_timeout") from error
+    except json.JSONDecodeError as error:
+        raise PlanningUnavailable("planner_invalid_json") from error
     except Exception as error:
-        raise PlanningUnavailable("동작 판단 모델에 연결할 수 없어요.") from error
-    raise PlanningUnavailable("동작 판단 모델이 설정되지 않았어요.")
+        raise PlanningUnavailable("planner_unavailable") from error
+    raise PlanningUnavailable("planner_unavailable")
 
 
 def plan(question, category_hint):
     masked, _ = M.mask(question)
     if not M.is_safe(masked):
-        return None, False
+        raise PlanningUnavailable("unsafe_after_masking")
     raw = _complete(SYSTEM, f"{masked}\n업무 참고값: {category_hint}", SCHEMA)
     try:
         return ActionPlan.model_validate(raw), True
-    except ValidationError:
-        return None, True
+    except ValidationError as error:
+        raise PlanningUnavailable("planner_invalid_json") from error
 
 
 def plan_many(questions, categories):
@@ -88,7 +96,7 @@ def plan_many(questions, categories):
     for question, category in zip(questions, categories, strict=True):
         masked, _ = M.mask(question)
         if not M.is_safe(masked):
-            return None, False
+            raise PlanningUnavailable("unsafe_after_masking")
         items.append({"question": masked, "category_hint": category})
     raw = _complete(
         SYSTEM + "\n복합 질문입니다. 항목마다 위 기준으로 독립 판단해 입력 순서대로 steps에 하나씩 담으세요.",
@@ -96,6 +104,8 @@ def plan_many(questions, categories):
     )
     try:
         steps = CompoundPlan.model_validate(raw).steps
-    except ValidationError:
-        return None, True
-    return (steps if len(steps) == len(questions) else None), True
+    except ValidationError as error:
+        raise PlanningUnavailable("planner_invalid_json") from error
+    if len(steps) != len(questions):
+        raise PlanningUnavailable("planner_invalid_json")
+    return steps, True

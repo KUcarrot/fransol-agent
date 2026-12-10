@@ -47,7 +47,7 @@ python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
   ```
   - `LLM_ROUTE=fallback`(기본): 규칙·임베딩이 이해하지 못한 질문만 AI에 묻습니다. `always`: 모든 질문을 AI가 먼저 이해합니다(정확도 비교용).
   - AI 연결이 안 되면(Ollama 꺼짐, 키 없음 등) 규칙 답변 그대로 나갑니다.
-  - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, 기본 60).
+  - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, Ollama 기본 30, Claude 기본 60).
 
 ### Jeff와 JEV 의도 분류
 

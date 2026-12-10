@@ -92,7 +92,7 @@ class OllamaProvider(Provider):
     def __init__(self):
         self.model = os.environ.get("LLM_MODEL", "qwen2.5:7b")
         self.url = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/") + "/api/chat"
-        self.timeout = float(os.environ.get("LLM_TIMEOUT", "60"))
+        self.timeout = float(os.environ.get("LLM_TIMEOUT", "30"))
 
     def complete_json(self, system, examples, question, *, schema=SCHEMA):
         messages = [{"role": "system", "content": system}]
@@ -109,7 +109,12 @@ class OllamaProvider(Provider):
             except urllib.error.HTTPError as error:
                 if attempt or error.code not in {500, 502, 503, 504}:
                     raise
-            except (urllib.error.URLError, ConnectionError):
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, TimeoutError):
+                    raise error.reason from error
+                if attempt:
+                    raise
+            except ConnectionError:
                 if attempt:
                     raise
 

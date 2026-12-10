@@ -48,6 +48,10 @@ class QuestionRejected(Exception):
     """The question cannot be passed to a classifier."""
 
 
+class UnsafeQuestion(QuestionRejected):
+    """The masked question still contains sensitive data."""
+
+
 def provider_name():
     return os.environ.get("INTENT_PROVIDER", "none").strip().lower() or "none"
 
@@ -65,7 +69,7 @@ def classify(question: str, *, alternatives: tuple[Category, Category] | None = 
         raise QuestionRejected("지원 범위에 해당하는 프랜솔 질문을 입력해 주세요.")
     masked, _ = M.mask(text)
     if not M.is_safe(masked):
-        raise QuestionRejected("가릴 수 없는 개인정보가 남아 질문을 분류할 수 없어요.")
+        raise UnsafeQuestion("가릴 수 없는 개인정보가 남아 질문을 분류할 수 없어요.")
 
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if provider == "jev":

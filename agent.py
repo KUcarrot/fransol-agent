@@ -45,7 +45,7 @@ def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
             except (C.ClassificationUnavailable, P.PlanningUnavailable) as error:
                 # The rule-only path keeps the chat usable without calling the unavailable models.
                 out = _rule(query, brand_id, role)
-                out["fallback_reason"] = "classifier_unavailable" if isinstance(error, C.ClassificationUnavailable) else "planner_unavailable"
+                out["fallback_reason"] = error.reason if isinstance(error, P.PlanningUnavailable) else "classifier_unavailable"
                 routing = "legacy"
     else:
         message = _follow_up(message, history or [])
@@ -211,6 +211,8 @@ def _planned_answer(message, query, brand_id, role, provider):
         return _planned_compound([f"{part} {tail}" for part in parts], brand_id, role, provider, result)
     try:
         category = C.classify(message)
+    except C.UnsafeQuestion as error:
+        raise P.PlanningUnavailable("unsafe_after_masking") from error
     except C.QuestionRejected as error:
         return result | {"answer": str(error), "intent": "- (question rejected)"}
     candidate = _second_category(category, query, n)
@@ -224,10 +226,6 @@ def _planned_answer(message, query, brand_id, role, provider):
             pass
     result["classification"] = {"provider": provider, "category": category}
     plan, sent = P.plan(message, category)
-    if plan is None:
-        result["llm"] = {"provider": L.PROVIDER_NAME, "sent": {"sent": sent}}
-        return result | {"answer": "질문의 동작을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
-                         "intent": "- (planner unavailable)"}
     result["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": {"sent": sent},
                      "category": plan.category, "action": plan.action}
     if plan.category != category:
@@ -317,6 +315,8 @@ def _planned_compound(parts, brand_id, role, provider, result):
                      "intent": "- (compound clarify)"}
     try:
         categories = [C.classify(part) for part in parts]
+    except C.UnsafeQuestion as error:
+        raise P.PlanningUnavailable("unsafe_after_masking") from error
     except C.QuestionRejected:
         return result | clarification
     result["classifications"] = [
@@ -324,8 +324,8 @@ def _planned_compound(parts, brand_id, role, provider, result):
     ]
     plans, sent = P.plan_many(parts, categories)
     result["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": {"sent": sent}, "action": "compound"}
-    if not plans or any(plan.category != category or category == "NULL"
-                        for plan, category in zip(plans, categories, strict=True)):
+    if any(plan.category != category or category == "NULL"
+           for plan, category in zip(plans, categories, strict=True)):
         return result | clarification
     answers = []
     for part, plan in zip(parts, plans, strict=True):

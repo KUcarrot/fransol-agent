@@ -1,10 +1,12 @@
 import json
 import os
 import unittest
+from urllib.error import URLError
 from unittest.mock import patch
 
 import chat_planner as P
 import intent_classifier as C
+from llm import OllamaProvider
 from chat_planner import ActionPlan
 from server import ChatIn, chat
 
@@ -207,7 +209,57 @@ class IntentClassifierTest(unittest.TestCase):
         self.assertEqual(complete.call_args.kwargs["schema"], P.SCHEMA)
 
         complete.return_value["target"] = "/unregistered"
-        self.assertEqual(P.plan("홍대점 어제 리뷰 보여줘", "review"), (None, True))
+        with self.assertRaisesRegex(P.PlanningUnavailable, "planner_invalid_json"):
+            P.plan("홍대점 어제 리뷰 보여줘", "review")
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="recipe")
+    @patch("chat_planner.L.provider")
+    def test_unusable_planner_output_falls_back(self, provider, _classify):
+        complete = provider.return_value.complete_json
+        body = ChatIn(message="아이스 아메리카노 레시피 알려줘")
+        for output in (json.JSONDecodeError("invalid", "{", 1), {"category": "recipe", "action": "invalid"}):
+            with self.subTest(output=output):
+                complete.side_effect = [output]
+                result = chat(body)
+                self.assertEqual(result["fallback_reason"], "planner_invalid_json")
+                self.assertIn("에스프레소 2샷", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.http.client.HTTPConnection")
+    @patch("chat_planner.L.provider")
+    def test_unsafe_masking_falls_back_without_model_call(self, provider, connect):
+        body = ChatIn(message="아이스 아메리카노 레시피 알려줘 user@localhost")
+        result = chat(body)
+        self.assertEqual(result["routing"], "legacy")
+        self.assertEqual(result["fallback_reason"], "unsafe_after_masking")
+        connect.assert_not_called()
+        provider.assert_not_called()
+        with patch("intent_classifier.classify", return_value="recipe"):
+            result = chat(body)
+            self.assertEqual(result["fallback_reason"], "unsafe_after_masking")
+        provider.assert_not_called()
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="recipe")
+    @patch("llm.urllib.request.urlopen")
+    def test_ollama_timeout_falls_back_without_retry(self, open_url, _classify):
+        with patch.dict(os.environ):
+            os.environ.pop("LLM_TIMEOUT", None)
+            ollama = OllamaProvider()
+        body = ChatIn(message="아이스 아메리카노 레시피 알려줘")
+        for error in (TimeoutError(), URLError(TimeoutError())):
+            with self.subTest(error=error), patch("chat_planner.L.provider", return_value=ollama):
+                open_url.reset_mock()
+                open_url.side_effect = error
+                result = chat(body)
+                self.assertEqual(result["fallback_reason"], "planner_timeout")
+                self.assertIn("에스프레소 2샷", result["answer"])
+                open_url.assert_called_once()
+                self.assertEqual(open_url.call_args.kwargs["timeout"], 30)
 
     @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
     @patch("server.QUESTION_LOG", "off")
