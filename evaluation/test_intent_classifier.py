@@ -3,11 +3,13 @@ import os
 import unittest
 from unittest.mock import patch
 
+import chat_planner as P
 import intent_classifier as C
+from chat_planner import ActionPlan
 from server import ChatIn, chat
 
 
-LABELS = ["review", "qsc", "manual", "recipe", "education"]
+LABELS = ["review", "qsc", "manual", "recipe", "education", "NULL"]
 
 
 class IntentClassifierTest(unittest.TestCase):
@@ -94,31 +96,232 @@ class IntentClassifierTest(unittest.TestCase):
 
     @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
     @patch("server.QUESTION_LOG", "off")
-    @patch("agent.MODE", "rule")
-    @patch("agent.E.available", return_value=False)
-    @patch("agent._rule_answer", return_value={"answer": "업무 답변", "mode": "rule"})
-    @patch("intent_classifier.http.client.HTTPConnection")
-    def test_chat_passes_model_category_to_answer_router(self, connect, answer, _available):
-        self.mock_response(connect, category="recipe")
-        result = chat(ChatIn(message="교육 이수율 화면 어디야?"))
-        self.assertEqual(answer.call_args.args[3], "recipe")
-        self.assertEqual(result["classification"], {"provider": "jeff", "category": "recipe"})
-
-        connect.return_value.request.side_effect = TimeoutError()
-        answer.return_value = {"answer": "업무 답변", "mode": "rule"}
-        result = chat(ChatIn(message="교육 이수율 화면 어디야?"))
-        self.assertNotEqual(answer.call_args.args[3], "recipe")
-        self.assertNotIn("classification", result)
+    @patch("agent._sroberta_intent", side_effect=AssertionError("legacy classification called"))
+    @patch("intent_classifier.classify", return_value="review")
+    @patch("chat_planner.plan")
+    def test_same_category_can_choose_screen_or_query(self, plan, _classify, _legacy_classify):
+        plan.return_value = (ActionPlan(category="review", action="open_screen"), True)
+        result = chat(ChatIn(message="리뷰 어디서 봐?"))
+        self.assertIn("지점별 리뷰현황 화면", result["answer"].replace("**", ""))
+        self.assertEqual(result["classification"], {"provider": "jeff", "category": "review"})
+        plan.return_value = (ActionPlan(category="review", action="query_data"), True)
+        result = chat(ChatIn(message="홍대점 어제 카카오에 올라온 부정 리뷰 몇 건이야?"))
+        for fragment in ("어제(", "부정 리뷰만", "카카오맵만", "홍대점"):
+            self.assertIn(fragment, result["answer"])
+        self.assertEqual(result["intent"], "review (query_data)")
 
     @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
     @patch("server.QUESTION_LOG", "off")
-    @patch("agent.MODE", "rule")
-    @patch("agent.E.available", return_value=False)
+    @patch("intent_classifier.classify", return_value="review")
+    @patch("chat_planner.plan", return_value=(ActionPlan(category="review", action="compare_periods"), True))
+    def test_period_compare_preserves_platform_sentiment_and_direction(self, _plan, _classify):
+        result = chat(ChatIn(message="이번 주랑 지난주 네이버 부정 리뷰가 늘어난 매장만 보여줘."))
+        self.assertIn("부정 리뷰 수가 늘어난 매장", result["answer"])
+        self.assertIn("platform=%EB%84%A4%EC%9D%B4%EB%B2%84", result["answer"])
+        self.assertIn("sentiment=%EB%B6%80%EC%A0%95", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("agent._execute_plan", side_effect=AssertionError("unexpected execution"))
+    @patch("intent_classifier.classify")
+    @patch("chat_planner.plan")
+    def test_mismatch_and_null_do_not_execute(self, plan, classify, _execute):
+        message = "전자계약 문서 발송 화면 어디야?"
+        for jeff, llm, expected in (
+            ("education", "NULL", "- (category mismatch)"),
+            ("NULL", "education", "- (category mismatch)"),
+            ("NULL", "NULL", "NULL (registered screen)"),
+        ):
+            with self.subTest(jeff=jeff, llm=llm):
+                classify.return_value = jeff
+                plan.return_value = (ActionPlan(category=llm, action="clarify"), True)
+                self.assertEqual(chat(ChatIn(message=message))["intent"], expected)
+        self.assertEqual(plan.call_count, 3)
+        plan.assert_called_with(message, "NULL")
+
+        self.assertEqual(chat(ChatIn(message="이동 시간 계산해 줘"))["intent"], "NULL (out of scope)")
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
     @patch("intent_classifier.classify", return_value="education")
-    def test_education_route_searches_only_lms_menus(self, _classify, _available):
-        result = chat(ChatIn(message="교육 이수율이랑 매장리스트 어디서 봐?"))
+    @patch("chat_planner.plan")
+    def test_plan_cannot_select_a_menu_in_another_category(self, plan, _classify):
+        plan.return_value = (ActionPlan(category="education", action="open_screen"), True)
+        result = chat(ChatIn(message="교육 이수율 어디서 봐?"))
         self.assertIn("/education/status", result["answer"])
-        self.assertNotIn("매장리스트", result["answer"])
+        self.assertNotIn("/review-analysis", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("agent._answer", side_effect=AssertionError("legacy route called"))
+    @patch("intent_classifier.classify", side_effect=C.ClassificationUnavailable)
+    @patch("chat_planner.plan")
+    def test_classifier_error_does_not_fall_back_to_legacy(self, plan, _classify, _legacy):
+        self.assertEqual(chat(ChatIn(message="교육 이수율 어디서 봐?"))["intent"], "- (classifier unavailable)")
+        plan.assert_not_called()
+
+    @patch("chat_planner.L.provider")
+    def test_planner_masks_shop_and_provides_category_hint(self, provider):
+        complete = provider.return_value.complete_json
+        complete.return_value = {"category": "review", "action": "query_data"}
+        plan, sent = P.plan("홍대점 어제 리뷰 보여줘", "review")
+        self.assertTrue(sent)
+        self.assertEqual(plan.action, "query_data")
+        self.assertEqual(complete.call_args.args[2], "[매장1] 어제 리뷰 보여줘\n업무 참고값: review")
+        self.assertEqual(complete.call_args.kwargs["schema"], P.SCHEMA)
+
+        complete.return_value["target"] = "/unregistered"
+        self.assertEqual(P.plan("홍대점 어제 리뷰 보여줘", "review"), (None, True))
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="manual")
+    @patch("chat_planner.plan")
+    def test_clarification_choice_stays_attached_to_original_question(self, plan, classify):
+        plan.return_value = (ActionPlan(category="manual", action="read_document"), True)
+        result = chat(ChatIn(message="매뉴얼이요", history=[
+            {"role": "user", "content": "위생 교육 자료"},
+            {"role": "assistant", "content": "어떤 작업을 원하시는지 조금 더 알려 주세요. **LMS 교육**와 **매뉴얼** 중 어느 쪽을 찾으시나요?"},
+        ]))
+        expected = "위생 교육 자료\n사용자가 선택한 업무: 매뉴얼"
+        classify.assert_called_once_with(expected)
+        plan.assert_called_once_with(expected, "manual")
+        self.assertIn("위생 관리 매뉴얼", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="education")
+    @patch("chat_planner.plan")
+    def test_explicit_education_navigation_uses_registered_screen(self, plan, _classify):
+        for action in ("query_data", "read_document"):
+            with self.subTest(action=action):
+                plan.return_value = (ActionPlan(category="education", action=action), True)
+                result = chat(ChatIn(message="교육 이수율 확인하는 방법"))
+                self.assertEqual(result["intent"], "education (open_screen)")
+                self.assertIn("/education/status", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify")
+    @patch("chat_planner.plan")
+    def test_pointer_rebuilds_only_registered_links_in_current_brand(self, plan, classify):
+        result = chat(ChatIn(message="그거 어디서 봐?", history=[
+            {"role": "user", "content": "리뷰 보여줘"},
+            {"role": "assistant", "content": "[리뷰](/brand/298/review-analysis?unknown=foo)\n"
+             "[가짜](/brand/999/review-analysis)\n[임의](/brand/298/admin)"},
+        ]))
+        self.assertEqual(result["intent"], "- (previous answer link)")
+        self.assertIn("/brand/298/review-analysis)", result["answer"])
+        for untrusted in ("999", "unknown=", "/admin"):
+            self.assertNotIn(untrusted, result["answer"])
+        self.assertEqual(chat(ChatIn(message="그거 어디서 봐?"))["intent"], "- (clarify pointer)")
+        classify.assert_not_called()
+        plan.assert_not_called()
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify")
+    @patch("chat_planner.plan_many")
+    def test_compound_agreement_executes_both_parts_and_batches_planning(self, plan, classify):
+        question = "청결 불만 많은 매장 알려주고 위생 매뉴얼도 같이 보여줘"
+        classify.side_effect = ["review", "manual"] * 2
+        plan.return_value = ([
+            ActionPlan(category="review", action="query_data"),
+            ActionPlan(category="manual", action="read_document"),
+        ], True)
+        result = chat(ChatIn(message=question))
+        self.assertEqual(result["intent"], "multi (planned)")
+        self.assertIn("청결 관련", result["answer"])
+        self.assertIn("위생 관리 매뉴얼", result["answer"])
+        plan.assert_called_once()
+        self.assertEqual([item["category"] for item in result["classifications"]], ["review", "manual"])
+
+        plan.return_value[0][1] = ActionPlan(category="education", action="open_screen")
+        with patch("agent._execute_plan", side_effect=AssertionError("unexpected execution")):
+            self.assertEqual(chat(ChatIn(message=question))["intent"], "- (compound clarify)")
+
+    @patch("chat_planner.L.provider")
+    def test_compound_plan_masks_every_clause_before_one_llm_call(self, provider):
+        complete = provider.return_value.complete_json
+        complete.return_value = {"steps": [
+            {"category": "review", "action": "query_data"},
+            {"category": "manual", "action": "read_document"},
+        ]}
+        plans, sent = P.plan_many(["홍대점 리뷰 보여줘", "위생 매뉴얼 보여줘"], ["review", "manual"])
+        self.assertTrue(sent)
+        self.assertEqual([plan.action for plan in plans], ["query_data", "read_document"])
+        complete.assert_called_once()
+        self.assertIn("[매장1]", complete.call_args.args[2])
+        self.assertNotIn("홍대점", complete.call_args.args[2])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="manual")
+    @patch("chat_planner.plan", return_value=(ActionPlan(category="manual", action="open_screen"), True))
+    def test_exact_document_corrects_screen_action_but_explicit_navigation_does_not(self, _plan, _classify):
+        for name in ("오픈 체크리스트", "마감 체크리스트"):
+            result = chat(ChatIn(message=name))
+            self.assertEqual(result["intent"], "manual (read_document)")
+            self.assertIn(name, result["answer"])
+        result = chat(ChatIn(message="오픈 체크리스트 화면 어디야?"))
+        self.assertNotEqual(result["intent"], "manual (read_document)")
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="recipe")
+    @patch("chat_planner.plan", return_value=(ActionPlan(category="recipe", action="read_document"), True))
+    def test_recipe_question_suffix_preserves_the_registered_title(self, _plan, _classify):
+        result = chat(ChatIn(message="아이스 아메리카노 레시피 뭐야"))
+        self.assertIn("**아이스 아메리카노**", result["answer"])
+        self.assertIn("에스프레소 2샷", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify")
+    @patch("chat_planner.plan")
+    def test_existing_queries_recover_from_incompatible_actions(self, plan, classify):
+        cases = (
+            ("review", "compare_periods", "강남역점이랑 홍대입구점 리뷰 비교해줘", "강남역점, 홍대입구점"),
+            ("qsc", "compare_periods", "강남역점이랑 성수점 QSC 비교", "강남역점 vs 성수점"),
+            ("qsc", "query_data", "올해 들어 점검 몇 번 했어?", "**24건**"),
+            ("recipe", "query_data", "망고 들어간 음료", "망고 스무디"),
+            ("recipe", "query_data", "이번 달 새로 올라온 레시피 뭐야?", "새로 등록된 레시피"),
+        )
+        for category, action, question, expected in cases:
+            with self.subTest(question=question):
+                classify.return_value = category
+                plan.return_value = (ActionPlan(category=category, action=action), True)
+                self.assertIn(expected, chat(ChatIn(message=question))["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="education")
+    @patch("chat_planner.plan", return_value=(ActionPlan(category="education", action="query_data"), True))
+    def test_education_completion_question_points_to_verified_status_screen(self, _plan, _classify):
+        result = chat(ChatIn(message="알바생 교육 다 들었는지 확인하고 싶어"))
+        self.assertEqual(result["intent"], "education (open_screen)")
+        self.assertIn("/education/status", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="NULL")
+    @patch("chat_planner.plan", return_value=(ActionPlan(category="NULL", action="clarify"), True))
+    def test_outside_category_can_explain_registered_menu_permissions(self, _plan, _classify):
+        result = chat(ChatIn(message="직원 월급 어디서 줘?", role="staff"))
+        self.assertEqual(result["intent"], "NULL (registered screen)")
+        self.assertIn("볼 수 없어요", result["answer"])
+        self.assertNotIn("](/", result["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", side_effect=["review", "qsc"])
+    @patch("chat_planner.plan", return_value=(ActionPlan(category="qsc", action="query_data"), True))
+    def test_qsc_evidence_requests_second_jeff_decision(self, plan, classify):
+        question = "청결 점수가 오른 지점을 알려줘"
+        result = chat(ChatIn(message=question))
+        classify.assert_called_with(question, alternatives=("qsc", "review"))
+        plan.assert_called_once_with(question, "qsc")
+        self.assertIn("청결(C) 점수", result["answer"])
 
 
 if __name__ == "__main__":

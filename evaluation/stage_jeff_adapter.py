@@ -9,14 +9,14 @@ from tempfile import TemporaryDirectory
 from intent_classifier import QUESTION
 
 
-DESTINATION = Path(__file__).resolve().parents[1] / "output" / "jeff-adapters" / "fransol"
+DESTINATION = Path(__file__).resolve().parents[1] / "output" / "jeff-adapters" / "fransol-six"
 
 
 def stage(source: Path) -> None:
     config = json.loads((source / "decision_config.json").read_text(encoding="utf-8"))
     labels = list(QUESTION["criteria"])
     if config.get("heldout_labels") != labels:
-        raise ValueError("프랜솔 5개 의도용 어댑터인지 확인해 주세요.")
+        raise ValueError("프랜솔 6개 의도용 어댑터인지 확인해 주세요.")
     config["max_options"] = len(labels)
     if DESTINATION.exists():
         raise FileExistsError(DESTINATION)

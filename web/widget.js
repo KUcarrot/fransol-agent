@@ -33,7 +33,8 @@
   fetch("/api/info").then(r => r.json()).then(i => {
     const mode = i.mode === "llm" ? `기본 모드 + AI(${i.llm} · ${i.model})` : `기본 모드(${i.search === "embedding" ? "임베딩 검색" : "키워드"})`;
     const classifier = { jeff: "Jeff", jev: "Jev" }[i.intent_provider];
-    document.getElementById("mode").textContent = classifier ? `${mode} · ${classifier} 분류` : mode;
+    document.getElementById("mode").textContent = classifier
+      ? `${classifier} 분류 · ${i.model ? `동작 판단 ${i.model}` : "동작 판단 모델 미연결"}` : mode;
   });
   add("a", "안녕하세요! 프랜솔 AI 도우미예요.\n레시피·매뉴얼 검색, 리뷰·QSC 요약, 메뉴 위치 안내를 도와드려요.");
 
@@ -62,11 +63,12 @@
       const out = await r.json();
       wait.remove();
       const answer = add("a", out.answer);
-      if (out.classification) {
+      const classifications = out.classifications ?? (out.classification ? [out.classification] : []);
+      if (classifications.length) {
         const result = document.createElement("small");
         result.className = "classification";
-        const provider = out.classification.provider === "jeff" ? "Jeff" : "Jev";
-        result.textContent = `${provider} 분류 · ${out.classification.category}`;
+        const provider = classifications[0].provider === "jeff" ? "Jeff" : "Jev";
+        result.textContent = `${provider} 분류 · ${classifications.map(item => item.category).join(", ")}`;
         answer.appendChild(result);
         msgs.scrollTop = msgs.scrollHeight;
       }
