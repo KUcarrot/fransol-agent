@@ -32,17 +32,26 @@ def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
     planned = provider in {"jeff", "jev"}
     pointed = None if planned else _pointing(message, history or [])
     if pointed:
-        return {"answer": pointed, "mode": "rule", "intent": "- (previous answer link)", "role": role}
+        return {"answer": pointed, "mode": "rule", "intent": "- (previous answer link)", "role": role, "routing": "legacy"}
     message = N.fix_typos(T.correct_recipe_request(message))
     if planned:
+        routing = provider
         if _only_pointer(message):
             out = _planned_pointer(message, history or [], brand_id, role)
         else:
             query, message = _planned_follow_up(message, history or [])
-            out = _planned_answer(message, query, brand_id, role, provider)
+            try:
+                out = _planned_answer(message, query, brand_id, role, provider)
+            except (C.ClassificationUnavailable, P.PlanningUnavailable) as error:
+                # The rule-only path keeps the chat usable without calling the unavailable models.
+                out = _rule(query, brand_id, role)
+                out["fallback_reason"] = "classifier_unavailable" if isinstance(error, C.ClassificationUnavailable) else "planner_unavailable"
+                routing = "legacy"
     else:
         message = _follow_up(message, history or [])
         out = _answer(message, brand_id, role)
+        routing = "legacy"
+    out["routing"] = routing
     if message != asked:
         out["understood_as"] = message
     return out
@@ -204,9 +213,6 @@ def _planned_answer(message, query, brand_id, role, provider):
         category = C.classify(message)
     except C.QuestionRejected as error:
         return result | {"answer": str(error), "intent": "- (question rejected)"}
-    except C.ClassificationUnavailable:
-        return result | {"answer": "질문 분류에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.",
-                         "intent": "- (classifier unavailable)"}
     candidate = _second_category(category, query, n)
     if provider == "jeff" and candidate:
         try:
@@ -217,13 +223,9 @@ def _planned_answer(message, query, brand_id, role, provider):
         except (C.QuestionRejected, C.ClassificationUnavailable):
             pass
     result["classification"] = {"provider": provider, "category": category}
-    try:
-        plan, sent = P.plan(message, category)
-    except Exception as error:
-        result["llm"] = {"provider": L.PROVIDER_NAME, "error": type(error).__name__}
-        plan, sent = None, False
+    plan, sent = P.plan(message, category)
     if plan is None:
-        result.setdefault("llm", {"provider": L.PROVIDER_NAME, "sent": {"sent": sent}})
+        result["llm"] = {"provider": L.PROVIDER_NAME, "sent": {"sent": sent}}
         return result | {"answer": "질문의 동작을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
                          "intent": "- (planner unavailable)"}
     result["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": {"sent": sent},
@@ -315,15 +317,12 @@ def _planned_compound(parts, brand_id, role, provider, result):
                      "intent": "- (compound clarify)"}
     try:
         categories = [C.classify(part) for part in parts]
-    except (C.QuestionRejected, C.ClassificationUnavailable):
+    except C.QuestionRejected:
         return result | clarification
     result["classifications"] = [
         {"provider": provider, "category": category} for category in dict.fromkeys(categories)
     ]
-    try:
-        plans, sent = P.plan_many(parts, categories)
-    except Exception as error:
-        return result | clarification | {"llm": {"provider": L.PROVIDER_NAME, "error": type(error).__name__}}
+    plans, sent = P.plan_many(parts, categories)
     result["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": {"sent": sent}, "action": "compound"}
     if not plans or any(plan.category != category or category == "NULL"
                         for plan, category in zip(plans, categories, strict=True)):

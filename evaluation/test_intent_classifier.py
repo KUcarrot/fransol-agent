@@ -153,12 +153,48 @@ class IntentClassifierTest(unittest.TestCase):
 
     @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
     @patch("server.QUESTION_LOG", "off")
-    @patch("agent._answer", side_effect=AssertionError("legacy route called"))
+    @patch("llm.understand", side_effect=AssertionError("fallback called the LLM"))
     @patch("intent_classifier.classify", side_effect=C.ClassificationUnavailable)
     @patch("chat_planner.plan")
-    def test_classifier_error_does_not_fall_back_to_legacy(self, plan, _classify, _legacy):
-        self.assertEqual(chat(ChatIn(message="교육 이수율 어디서 봐?"))["intent"], "- (classifier unavailable)")
+    def test_classifier_error_falls_back_to_legacy(self, plan, _classify, understand):
+        result = chat(ChatIn(message="아이스 아메리카노 레시피 알려줘"))
+        self.assertEqual(result["routing"], "legacy")
+        self.assertEqual(result["fallback_reason"], "classifier_unavailable")
+        self.assertIn("에스프레소 2샷", result["answer"])
+        self.assertNotIn("classification", result)
         plan.assert_not_called()
+        understand.assert_not_called()
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", return_value="recipe")
+    @patch("chat_planner.L.provider")
+    def test_llm_outage_falls_back_and_next_chat_recovers(self, provider, _classify):
+        complete = provider.return_value.complete_json
+        complete.side_effect = [ConnectionError, {"category": "recipe", "action": "read_document"}]
+        body = ChatIn(message="아이스 아메리카노 레시피 알려줘")
+
+        failed = chat(body)
+        self.assertEqual(failed["routing"], "legacy")
+        self.assertEqual(failed["fallback_reason"], "planner_unavailable")
+        self.assertIn("에스프레소 2샷", failed["answer"])
+        self.assertNotIn("classification", failed)
+
+        recovered = chat(body)
+        self.assertEqual(recovered["routing"], "jeff")
+        self.assertEqual(recovered["classification"]["category"], "recipe")
+        self.assertIn("에스프레소 2샷", recovered["answer"])
+
+    @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
+    @patch("server.QUESTION_LOG", "off")
+    @patch("intent_classifier.classify", side_effect=["review", "manual"])
+    @patch("chat_planner.L.provider", return_value=None)
+    def test_compound_llm_outage_falls_back_with_original_question(self, _provider, _classify):
+        result = chat(ChatIn(message="청결 불만 많은 매장 알려주고 위생 매뉴얼도 같이 보여줘"))
+        self.assertEqual(result["routing"], "legacy")
+        self.assertEqual(result["fallback_reason"], "planner_unavailable")
+        self.assertIn("청결 관련", result["answer"])
+        self.assertIn("위생 관리 매뉴얼", result["answer"])
 
     @patch("chat_planner.L.provider")
     def test_planner_masks_shop_and_provides_category_hint(self, provider):

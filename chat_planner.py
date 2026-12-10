@@ -58,16 +58,25 @@ missing: 되묻기가 필요하면 shop, period, document, menu 중 해당하는
 대상 이름과 기간·채널·부정 등 조회 조건은 서버가 원문에서 처리하므로 생략하세요."""
 
 
+class PlanningUnavailable(RuntimeError):
+    """The configured LLM could not return a response."""
+
+
+def _complete(system, question, schema):
+    try:
+        provider = L.provider()
+        if provider is not None:
+            return provider.complete_json(system, (), question, schema=schema)
+    except Exception as error:
+        raise PlanningUnavailable("동작 판단 모델에 연결할 수 없어요.") from error
+    raise PlanningUnavailable("동작 판단 모델이 설정되지 않았어요.")
+
+
 def plan(question, category_hint):
-    provider = L.provider()
-    if provider is None:
-        return None, False
     masked, _ = M.mask(question)
     if not M.is_safe(masked):
         return None, False
-    raw = provider.complete_json(
-        SYSTEM, (), f"{masked}\n업무 참고값: {category_hint}", schema=SCHEMA,
-    )
+    raw = _complete(SYSTEM, f"{masked}\n업무 참고값: {category_hint}", SCHEMA)
     try:
         return ActionPlan.model_validate(raw), True
     except ValidationError:
@@ -75,18 +84,15 @@ def plan(question, category_hint):
 
 
 def plan_many(questions, categories):
-    provider = L.provider()
-    if provider is None:
-        return None, False
     items = []
     for question, category in zip(questions, categories, strict=True):
         masked, _ = M.mask(question)
         if not M.is_safe(masked):
             return None, False
         items.append({"question": masked, "category_hint": category})
-    raw = provider.complete_json(
+    raw = _complete(
         SYSTEM + "\n복합 질문입니다. 항목마다 위 기준으로 독립 판단해 입력 순서대로 steps에 하나씩 담으세요.",
-        (), json.dumps(items, ensure_ascii=False), schema=COMPOUND_SCHEMA,
+        json.dumps(items, ensure_ascii=False), COMPOUND_SCHEMA,
     )
     try:
         steps = CompoundPlan.model_validate(raw).steps
