@@ -16,6 +16,7 @@ AI가 하는 일은 '질문 이해' 하나뿐이다. 가린 질문 문장만 받
 import json
 import os
 import urllib.request
+import urllib.error
 
 import mask as M
 
@@ -80,7 +81,7 @@ class Provider:
     name = "none"
     model = None
 
-    def complete_json(self, system, examples, question):
+    def complete_json(self, system, examples, question, *, schema=SCHEMA):
         raise NotImplementedError
 
 
@@ -91,18 +92,31 @@ class OllamaProvider(Provider):
     def __init__(self):
         self.model = os.environ.get("LLM_MODEL", "qwen2.5:7b")
         self.url = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/") + "/api/chat"
-        self.timeout = float(os.environ.get("LLM_TIMEOUT", "60"))
+        self.timeout = float(os.environ.get("LLM_TIMEOUT", "30"))
 
-    def complete_json(self, system, examples, question):
+    def complete_json(self, system, examples, question, *, schema=SCHEMA):
         messages = [{"role": "system", "content": system}]
         for q, a in examples:
             messages += [{"role": "user", "content": q}, {"role": "assistant", "content": json.dumps(a, ensure_ascii=False)}]
         messages.append({"role": "user", "content": question})
-        body = json.dumps({"model": self.model, "messages": messages, "format": SCHEMA, "stream": False,
+        body = json.dumps({"model": self.model, "messages": messages, "format": schema, "stream": False,
                            "options": {"temperature": 0}}).encode()
         req = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            return json.loads(json.loads(r.read())["message"]["content"])
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.loads(json.loads(r.read())["message"]["content"])
+            except urllib.error.HTTPError as error:
+                if attempt or error.code not in {500, 502, 503, 504}:
+                    raise
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, TimeoutError):
+                    raise error.reason from error
+                if attempt:
+                    raise
+            except ConnectionError:
+                if attempt:
+                    raise
 
 
 class ClaudeProvider(Provider):
@@ -114,13 +128,13 @@ class ClaudeProvider(Provider):
         self.model = os.environ.get("LLM_MODEL") or os.environ.get("AGENT_MODEL") or "claude-opus-5-5"
         self.client = anthropic.Anthropic(timeout=float(os.environ.get("LLM_TIMEOUT", "60")))
 
-    def complete_json(self, system, examples, question):
+    def complete_json(self, system, examples, question, *, schema=SCHEMA):
         shots = "\n".join(f"질문: {q}\nJSON: {json.dumps(a, ensure_ascii=False)}" for q, a in examples)
         resp = self.client.beta.messages.create(
             model=self.model, max_tokens=1024,
-            system=f"{system}\n\n예시\n{shots}",
+            system=f"{system}\n\n예시\n{shots}" if examples else system,
             messages=[{"role": "user", "content": question}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
             betas=["server-side-fallback-2026-07-01"], fallbacks="default",
         )
         if resp.stop_reason == "refusal":

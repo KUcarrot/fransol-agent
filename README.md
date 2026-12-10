@@ -47,7 +47,64 @@ python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
   ```
   - `LLM_ROUTE=fallback`(기본): 규칙·임베딩이 이해하지 못한 질문만 AI에 묻습니다. `always`: 모든 질문을 AI가 먼저 이해합니다(정확도 비교용).
   - AI 연결이 안 되면(Ollama 꺼짐, 키 없음 등) 규칙 답변 그대로 나갑니다.
-  - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, 기본 60).
+  - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, Ollama 기본 30, Claude 기본 60).
+
+### Jeff와 JEV 의도 분류
+
+`POST /api/chat`에서 Jeff 또는 JEV는 `review`(매장리뷰 분석), `qsc`(매장점검), `manual`(매뉴얼), `recipe`(레시피), `education`(LMS), `NULL`(지원 범위 밖) 중 하나를 반환합니다. Agent LLM은 분류 결과를 참고해 카테고리와 동작을 반환합니다. 두 카테고리가 일치하면 서버가 원문으로 기존 메뉴·문서 검색 또는 조회 조건 추출을 실행하고 권한을 확인합니다. 다르면 사용자에게 되묻고, 둘 다 `NULL`이면 지원 범위를 안내합니다.
+
+```bash
+curl -s http://127.0.0.1:8082/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"교육 이수율 화면 어디야?"}'
+# 응답 예시의 일부: {"classification":{"provider":"jeff","category":"education"}}
+```
+
+`INTENT_PROVIDER=jeff`는 로컬 Jeff를, `INTENT_PROVIDER=jev`는 TypeSafe JEV API를 사용합니다. 두 모드 모두 동작 결정을 위해 `LLM_PROVIDER=ollama` 또는 `claude` 설정이 필요합니다. 각 모델에는 마스킹한 질문을 보내고, 권한 확인과 답변 형식은 서버에서 처리합니다. `INTENT_PROVIDER=none`(기본값)은 기존 키워드·임베딩 경로입니다.
+
+명시적인 화면 요청은 합의한 업무 안에서 등록 메뉴를 확인해 안내합니다. 구분할 수 있는 복합 질문은 최대 세 요청으로 나눕니다. 분류기는 요청별로 호출하고 동작 계획은 한 번에 받습니다. 후속 위치 질문은 이전 답변의 링크 중 현재 브랜드와 권한에 맞는 등록 화면만 다시 안내합니다.
+
+두 모델이 `NULL`에 동의한 질문도 프랜솔의 등록 메뉴 위치를 명시적으로 물으면 권한을 확인해 안내합니다. 매장 상태를 묻는 질문은 기존 리뷰·QSC 요약을 사용하며, 매장을 특정할 수 없을 때는 선택한 기준과 매장명을 답변에 표시합니다.
+
+**로컬 Jeff PoC**
+
+1. Python 3.12와 uv가 필요합니다. [Jeff v1.2](https://github.com/firelex/jeff/releases/tag/v1.2)를 준비하고, 실험에 사용한 체크포인트 `jeff-legacy/Jeff-Qwen3.5-0.8B`의 `d86f657f503245be5291e3c69e573bf48033aa50` 리비전을 로컬에 내려받습니다.
+2. 이 저장소에서 `python -m evaluation.stage_jeff_adapter <로컬 LoRA 학습 결과 폴더>`로 6개 라벨용 어댑터를 `output/jeff-adapters/fransol-six`에 준비합니다. 체크포인트와 어댑터 가중치는 각 환경에 준비합니다.
+3. Jeff 체크아웃에서 Jeff 서버를 실행합니다. 아래 경로에는 각 환경의 절대 경로를 넣습니다. GPU 환경에서는 `JEFF_DEVICE=cuda`를 사용할 수 있습니다.
+
+   ```bash
+   JEFF_CHECKPOINT=/path/to/jeff-checkpoint \
+   JEFF_ADAPTERS=/path/to/fransol-agent/output/jeff-adapters \
+   JEFF_DEVICE=cpu JEFF_LORA_PRECISION=float32 PORT=8765 \
+     uv run --no-default-groups --extra lora jeff-serve
+   ```
+
+4. 프랜솔 서버 실행 시 `INTENT_PROVIDER=jeff`와 `LLM_PROVIDER=ollama`를 설정합니다. 기본 모델 이름은 `fransol-six`입니다. 다른 로컬 포트를 사용하면 프랜솔 서버의 `JEFF_PORT`도 함께 지정합니다.
+
+**Windows PowerShell에서 채팅 비교**
+
+저장소 루트에서 각 명령을 별도 터미널에서 실행합니다. 두 화면 모두 `/api/chat`을 사용합니다.
+
+```powershell
+# 기존 키워드·SRoBERTa 라우팅
+$env:LLM_PROVIDER = 'none'
+$env:INTENT_PROVIDER = 'none'
+.\.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 18770
+```
+
+```powershell
+# Jeff LoRA 라우팅. JEFF_PORT는 위에서 실행한 Jeff 서버의 포트로 지정합니다.
+$env:LLM_PROVIDER = 'ollama'
+$env:LLM_MODEL = 'qwen2.5:7b'
+$env:INTENT_PROVIDER = 'jeff'
+$env:JEFF_MODEL = 'fransol-six'
+$env:JEFF_PORT = '18765'
+.\.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 18769
+```
+
+**TypeSafe JEV 전환**
+
+프랜솔 서버에 `INTENT_PROVIDER=jev`와 `TYPESAFE_API_KEY`를 설정합니다. 기본 모델은 `jev-latest`이고, `JEV_MODEL`로 버전을 지정할 수 있습니다. 호출 주소는 TypeSafe의 [System One API](https://docs.typesafe.ai/api/system-one)입니다.
 
 ### AI가 하는 일 (질문 이해만)
 

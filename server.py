@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 import agent
 import embed as E
+import intent_classifier as C
 import llm as L
 import mask as M
 import tools as T
@@ -55,11 +56,17 @@ def chat(body: ChatIn):
 
 @app.get("/api/info")
 def info():
-    search = "embedding" if E.available() else "keyword"
-    return {"mode": agent.MODE, "llm": L.PROVIDER_NAME, "model": L.model_name(), "llm_route": agent.LLM_ROUTE,
+    intent_provider = C.provider_name()
+    if intent_provider in {"jeff", "jev"}:
+        search = "planned"
+    else:
+        search = "embedding" if E.available() else "keyword"
+    return {"mode": agent.MODE, "llm": L.PROVIDER_NAME, "model": L.model_name(),
+            "llm_route": "plan" if search == "planned" else agent.LLM_ROUTE,
             "today": T.TODAY.isoformat(),
             "search": search, "embedding_model": E.MODEL_NAME if search == "embedding" else None,
-            "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE]}
+            "role": T.DEFAULT_ROLE, "role_name": T.ROLE_NAMES[T.DEFAULT_ROLE],
+            "intent_provider": intent_provider}
 
 
 DATASETS = {"menu": lambda: T.MENU, "recipes": lambda: T.RECIPES, "manuals": lambda: T.MANUALS,

@@ -443,6 +443,10 @@ _MISSING_RECIPE_VARIANTS = {"차가운라떼", "아이스라떼", "아이스카�
 _INGREDIENT_QUESTION = re.compile(r"^([가-힣]{1,12}?)(?:이|가)?들어간음료(?:뭐있어|뭐가있어)?$")
 
 
+def is_recipe_ingredient_query(query):
+    return bool(_INGREDIENT_QUESTION.fullmatch(N.document_subject(query)[0]))
+
+
 def _build_document_names():
     names = defaultdict(list)
     for kind, rows in _DOCUMENT_ROWS.items():
@@ -458,6 +462,34 @@ def _build_document_names():
 
 
 _DOCUMENT_NAMES = _build_document_names()
+
+
+def has_exact_public_document(query, kind):
+    subject, requested_kind, _ = N.document_subject(query)
+    if not subject or (requested_kind and requested_kind != kind):
+        return False
+    if _OTHER_BRAND.search(query) or _DOCUMENT_EDIT.search(query):
+        return False
+    matches = [(category, row) for category, row in _DOCUMENT_NAMES.get(subject, ()) if category == kind]
+    return len(matches) == 1 and matches[0][1]["is_public"]
+
+
+def correct_recipe_request(query):
+    """등록명이 단일 공개 레시피를 가리킬 때 제조 요청어만 교정한다."""
+    words = query.split()
+    for i in range(len(words) - 1, 0, -1):
+        name = "".join(words[:i]).lower()
+        matches = _DOCUMENT_NAMES.get(name)
+        if not matches:
+            continue
+        kind, row = matches[0]
+        if len(matches) != 1 or kind != "recipe" or not row["is_public"] or name in N.GENERIC_MENU_TERMS:
+            return query
+        request = N.recipe_request_correction(" ".join(words[i:]).rstrip("?.!…").split())
+        return " ".join([*words[:i], request]) if request else query
+    return query
+
+
 _DOCUMENT_ANCHORS = [
     (re.compile(r"(?<![가-힣a-z0-9])" + r"\s*".join(map(re.escape, name))
                 + r"(?:에서|에는|에|은|는|이|가|을|를|의|도)?(?![가-힣a-z0-9])", re.IGNORECASE), matches)
@@ -1042,11 +1074,11 @@ def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=298):
 CREATE_WORDS = ["만들", "생성", "새로", "추가", "등록"]
 
 
-def literal_menu(query):
+def literal_menu(query, *, menus=None):
     """메뉴명과 구체적인 키워드가 질문에 직접 들어간 경우 찾는다."""
     n = _norm(query)
     matches = []
-    for menu in MENU:
+    for menu in MENU if menus is None else menus:
         name = re.sub(r"^\[\d단계\]\s*", "", menu["name"])
         names = [_norm(word) for word in (name, *menu["keywords"])]
         hits = [(n.rfind(word) + len(word), len(word)) for word in names
@@ -1079,10 +1111,15 @@ def _menu_result(menu, query, brand_id):
     }
 
 
-def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None):
+def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, group=None, menu_ids=None):
     """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다.
     메뉴 이름·구체적인 키워드가 질문에 그대로 있으면 두 모드 모두 그 메뉴 ('QSC 점검표 만들기' → 점검표, QSC 대시보드 아님)."""
-    direct = literal_menu(query)
+    menus = MENU if group is None else [
+        menu for menu in MENU if menu["group"].split(" > ", 1)[0] == group
+    ]
+    if menu_ids is not None:
+        menus = [menu for menu in menus if menu["id"] in menu_ids]
+    direct = literal_menu(query, menus=menus)
     if direct is not None:
         if can_see(direct, role):
             return [_menu_result(direct, query, brand_id)][:limit]
@@ -1094,23 +1131,23 @@ def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=No
         if query_vector is None:
             query_vector = E.encode_query(query)
         raw = E.index("menu", _menu_texts).scores(query_vector)
-        allowed = {menu["id"]: menu for menu in MENU if can_see(menu, role)}
+        allowed = {menu["id"]: menu for menu in menus if can_see(menu, role)}
         scores = {key: value for key, value in raw.items() if key in allowed}
         if not E.passes_gate(scores, "menu"):
             # 뜻으로는 확신이 없어도 메뉴 이름·키워드가 질문에 분명히 있으면 그 메뉴로 답한다 ('노무 화면 어디야?')
-            words = _keyword_screens(query, brand_id, limit, role, emb={}, minimum=MENU_KEYWORD_FALLBACK)
+            words = _keyword_screens(query, brand_id, limit, role, emb={}, minimum=MENU_KEYWORD_FALLBACK, menus=menus)
             return words or {"uncertain": True}
         best = max(scores, key=scores.get)
         return [_menu_result(allowed[best], query, brand_id)][:limit]
-    return _keyword_screens(query, brand_id, limit, role, emb=_emb_scores("menu", _menu_texts, query, query_vector))
+    return _keyword_screens(query, brand_id, limit, role, emb=_emb_scores("menu", _menu_texts, query, query_vector), menus=menus)
 
 
 MENU_KEYWORD_FALLBACK = 2.0   # 임베딩이 확신하지 못할 때 키워드만으로 답할 최소 점수
 
 
-def _keyword_screens(query, brand_id, limit, role, emb, minimum=1.5):
+def _keyword_screens(query, brand_id, limit, role, emb, minimum=1.5, *, menus):
     scored = []
-    for m in MENU:
+    for m in menus:
         s = _kw(_score(query, [m["name"], *m["keywords"]]) + 0.5 * _score(query, [m["desc"]]), emb) + emb.get(m["id"], 0)
         if s > minimum:
             scored.append((s, m))

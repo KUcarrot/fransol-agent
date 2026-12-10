@@ -9,7 +9,9 @@ AI에는 조회 결과(리뷰 본문·점수 등)를 보내지 않는다.
 import os
 import re
 
+import chat_planner as P
 import embed as E
+import intent_classifier as C
 import llm as L
 import normalize as N
 import tools as T
@@ -26,11 +28,30 @@ def reply(message, history=None, brand_id=298, role=T.DEFAULT_ROLE):
     """role: 로그인한 사용자 역할 (staff=본사직원, master=본부 마스터). 권한 없는 메뉴는 안내하지 않는다.
     history는 바로 앞 되묻기에 짧게 답한 경우('홍대점')에만 쓰고, AI에는 보내지 않는다 (질문 한 문장만 보냄)."""
     asked = message
-    pointed = _pointing(message, history or [])
+    provider = C.provider_name()
+    planned = provider in {"jeff", "jev"}
+    pointed = None if planned else _pointing(message, history or [])
     if pointed:
-        return {"answer": pointed, "mode": "rule", "intent": "- (previous answer link)", "role": role}
-    message = _follow_up(N.fix_typos(message), history or [])
-    out = _answer(message, brand_id, role)
+        return {"answer": pointed, "mode": "rule", "intent": "- (previous answer link)", "role": role, "routing": "legacy"}
+    message = N.fix_typos(T.correct_recipe_request(message))
+    if planned:
+        routing = provider
+        if _only_pointer(message):
+            out = _planned_pointer(message, history or [], brand_id, role)
+        else:
+            query, message = _planned_follow_up(message, history or [])
+            try:
+                out = _planned_answer(message, query, brand_id, role, provider)
+            except (C.ClassificationUnavailable, P.PlanningUnavailable) as error:
+                # The rule-only path keeps the chat usable without calling the unavailable models.
+                out = _rule(query, brand_id, role)
+                out["fallback_reason"] = error.reason if isinstance(error, P.PlanningUnavailable) else "classifier_unavailable"
+                routing = "legacy"
+    else:
+        message = _follow_up(message, history or [])
+        out = _answer(message, brand_id, role)
+        routing = "legacy"
+    out["routing"] = routing
     if message != asked:
         out["understood_as"] = message
     return out
@@ -116,6 +137,263 @@ def _answer(message, brand_id, role):
     out2["mode"] = "llm"
     out2["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": sent, "parsed": parsed, "rewritten": rewritten}
     return out2
+
+
+_BUSINESS_NAMES = {
+    "review": "매장 리뷰", "qsc": "QSC 점검", "manual": "매뉴얼",
+    "recipe": "레시피", "education": "LMS 교육",
+}
+_CLARIFY = "어떤 작업을 원하시는지 조금 더 알려 주세요."
+_OUTSIDE = "프랜솔에서 지원하는 업무 범위를 벗어난 질문이에요. 매장 리뷰, QSC, 매뉴얼, 레시피, LMS 교육을 안내할 수 있어요."
+_MISSING_CONDITION = {
+    "shop": "어느 매장을 조회할까요?", "period": "어느 기간을 조회할까요?",
+    "document": "어떤 메뉴의 레시피나 어떤 문서를 찾으시나요?", "menu": "어떤 프랜솔 화면을 찾으시나요?",
+}
+
+
+def _planned_pointer(message, history, brand_id, role):
+    # Client history supplies candidate paths only. Rebuild links from authorized menu IDs.
+    links = {}
+    previous = history[-1].get("content") if history and history[-1].get("role") == "assistant" else None
+    if isinstance(previous, str):
+        allowed = {
+            T.path_for(key, brand_id): T.menu_by_id(key)["name"]
+            for keys in P.MENUS.values() for key in keys if T.can_see(T.menu_by_id(key), role)
+        }
+        for _, path in _PREVIOUS_LINK.findall(previous):
+            base = path.partition("?")[0]
+            if base in allowed:
+                links[base] = allowed[base]
+    if not links:
+        return {"answer": "어떤 프랜솔 화면을 찾으시나요? 메뉴 이름을 알려 주세요.",
+                "mode": "rule", "intent": "- (clarify pointer)", "role": role}
+    detail = re.search(r"자세|더보|상세", T._norm(message))
+    head = "자세한 내용은 아래 화면에서 볼 수 있어요." if detail else "앞에서 안내한 내용은 아래 화면에서 볼 수 있어요."
+    return {"answer": head + "\n" + "\n".join(_link(name, path) for path, name in links.items()),
+            "mode": "rule", "intent": "- (previous answer link)", "role": role}
+
+
+def _planned_follow_up(message, history):
+    if len(history) >= 2 and history[-1].get("role") == "assistant" and history[-2].get("role") == "user":
+        previous = history[-1].get("content", "")
+        asked = history[-2].get("content", "")
+        if isinstance(previous, str) and isinstance(asked, str) and asked:
+            selection = re.sub(r"(?:이요|요|[?!.\s])+$", "", message.strip())
+            choices = set(previous.split("**")[1::2]) & set(_BUSINESS_NAMES.values())
+            if previous.startswith(_CLARIFY) and selection in choices:
+                return asked, f"{asked}\n사용자가 선택한 업무: {selection}"
+            if previous == _MISSING_CONDITION["shop"] and selection in T.SHOP_NAMES:
+                query = f"{asked} {selection}"
+                return query, query
+            if previous == _MISSING_CONDITION["period"] and N.find_period(selection):
+                query = f"{asked} {selection}"
+                return query, query
+            n = T._norm(message)
+            if _THAT_SHOP.search(n) and _WHY.search(n) and N.review_signal(asked):
+                shop = T.find_shop(asked)
+                if shop in T.SHOP_NAMES:
+                    query = f"{shop} 부정 리뷰"
+                    return query, query
+    query = _follow_up(message, history)
+    return query, query
+
+
+def _planned_answer(message, query, brand_id, role, provider):
+    if guarded := _guard(query, role):
+        return guarded
+    result = {"mode": "rule", "role": role, "search": "planned"}
+    n = T._norm(query)
+    if clarification := _what_to_show(query, n) or _vague_answer(query, n, brand_id):
+        text = _PREVIOUS_LINK.sub("", clarification).strip()
+        return result | {"answer": text, "intent": "- (clarify topic)"}
+    if split := _compound_parts(query, n):
+        parts, tail = split
+        return _planned_compound([f"{part} {tail}" for part in parts], brand_id, role, provider, result)
+    try:
+        category = C.classify(message)
+    except C.UnsafeQuestion as error:
+        raise P.PlanningUnavailable("unsafe_after_masking") from error
+    except C.QuestionRejected as error:
+        return result | {"answer": str(error), "intent": "- (question rejected)"}
+    candidate = _second_category(category, query, n)
+    if provider == "jeff" and candidate:
+        try:
+            expanded = f"{message} 레시피 목록" if candidate == "recipe" else message
+            category = C.classify(expanded, alternatives=(candidate, category))
+            if candidate == "recipe" and category == candidate:
+                message = expanded
+        except (C.QuestionRejected, C.ClassificationUnavailable):
+            pass
+    result["classification"] = {"provider": provider, "category": category}
+    plan, sent = P.plan(message, category)
+    result["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": {"sent": sent},
+                     "category": plan.category, "action": plan.action}
+    if plan.category != category:
+        options = [_BUSINESS_NAMES[label] for label in (category, plan.category) if label in _BUSINESS_NAMES]
+        answer = _CLARIFY
+        if len(options) == 2:
+            answer += f" **{options[0]}**, **{options[1]}** 중 어느 쪽을 찾으시나요?"
+        elif options:
+            answer += f" **{options[0]}**에서 어떤 내용을 보고 싶으신가요?"
+        return result | {"answer": answer, "intent": "- (category mismatch)"}
+    if category == "NULL":
+        if _NAVIGATION.search(n) or re.search(r"어디서|보내려면|발송하려면", n):
+            screens = T.find_screen(query, brand_id, role=role)
+            if screen_answer := _screen_answer(screens):
+                return result | screen_answer | {"intent": "NULL (registered screen)"}
+        return result | {"answer": _OUTSIDE, "intent": "NULL (out of scope)"}
+    if category in {"review", "qsc"} and all(
+        T.can_see(T.menu_by_id(menu), role) for menu in ("review_by_shop", "qsc_dashboard")
+    ):
+        if overview := _shop_why(query, n, brand_id, role):
+            return result | overview
+    plan = _resolve_plan_action(plan, query)
+    out = _execute_plan(plan, query, brand_id, role)
+    if out is None:
+        clarification = _MISSING_CONDITION.get(plan.missing, _CLARIFY)
+        if category == "education" and plan.action == "read_document" and "교육자료" in n:
+            clarification = "LMS의 **교육 관리**·**교육 현황** 중 하나를 찾으시나요, **신규 직원 교육** 매뉴얼을 찾으시나요?"
+        return result | {"answer": clarification,
+                         "intent": f"{category} (clarify)"}
+    return result | out | {"mode": "llm", "intent": f"{category} ({plan.action})"}
+
+
+_NAVIGATION = re.compile(r"화면|페이지|링크|메뉴경로|메뉴위치|어디(?:에)?서(?:봐|보|확인|조회|찾|열)")
+
+
+def _second_category(category, message, normalized):
+    """Ask Jeff to resolve a conflicting category when existing query parsers supply evidence."""
+    if category == "review" and N.qsc_score_question(message):
+        return "qsc"
+    if (category == "manual" and re.search(r"몇건|건수", normalized)
+            and T.find_shops(message) and N.review_filters(message).get("sentiment")):
+        return "review"
+    if category == "NULL":
+        if _LIST_WORDS.search(normalized) and any(word in normalized for word, _ in _RECIPE_GROUPS):
+            return "recipe"
+        if N.operating_phase(normalized) and re.search(r"할일|해야할|뭐해|체크리스트", normalized):
+            return "manual"
+    return None
+
+
+def _resolve_plan_action(plan, message):
+    n = T._norm(message)
+    if (plan.category == "review" and plan.action in {"open_screen", "clarify"}
+            and not _NAVIGATION.search(n) and not _REVIEW_SCREEN_REQUEST.search(n)
+            and N.review_signal(message) and T.find_shops(message)
+            and T.resolve_date_range(message)[2] != "최근 7일"):
+        return plan.model_copy(update={"action": "query_data"})
+    if (plan.category == "education" and plan.action in {"query_data", "clarify"}
+            and re.search(r"이수율|수강현황|교육현황|교육.*다들었|미이수|미수강", n)):
+        return plan.model_copy(update={"action": "open_screen"})
+    if (plan.category in {"review", "qsc"} and plan.action == "compare_periods"
+            and len(T.find_shops(message)) >= 2 and len(set(_PERIOD_WORD.findall(n))) < 2):
+        return plan.model_copy(update={"action": "query_data"})
+    if plan.category == "recipe" and plan.action in {"query_data", "clarify"}:
+        if T.is_recipe_ingredient_query(message):
+            return plan.model_copy(update={"action": "read_document"})
+        if (_NEW_DOCUMENT.search(n) and re.search(r"레시피|메뉴", n)
+                or _LIST_WORDS.search(n) and any(word in n for word, _ in _RECIPE_GROUPS)):
+            return plan.model_copy(update={"action": "list_documents"})
+    if (plan.category in {"manual", "recipe"} and plan.action in {"open_screen", "clarify"}
+            and "어디" not in n and not _NAVIGATION.search(n)
+            and T.has_exact_public_document(message, plan.category)):
+        return plan.model_copy(update={"action": "read_document"})
+    if plan.action not in {"clarify", "query_data", "read_document"} or plan.category not in {"review", "qsc", "education"}:
+        return plan
+    explicit = _NAVIGATION.search(n) or (plan.category == "education" and any(word in n for word in HOWTO_WORDS))
+    if not explicit:
+        return plan
+    menus = [T.menu_by_id(key) for key in P.MENUS[plan.category]]
+    if T.literal_menu(message, menus=menus) or plan.category == "review" and _REVIEW_SCREEN_REQUEST.search(n):
+        return plan.model_copy(update={"action": "open_screen"})
+    return plan
+
+
+def _planned_compound(parts, brand_id, role, provider, result):
+    clarification = {"answer": "여러 요청 중에서 어떤 화면이나 자료를 먼저 찾으시나요?",
+                     "intent": "- (compound clarify)"}
+    try:
+        categories = [C.classify(part) for part in parts]
+    except C.UnsafeQuestion as error:
+        raise P.PlanningUnavailable("unsafe_after_masking") from error
+    except C.QuestionRejected:
+        return result | clarification
+    result["classifications"] = [
+        {"provider": provider, "category": category} for category in dict.fromkeys(categories)
+    ]
+    plans, sent = P.plan_many(parts, categories)
+    result["llm"] = {"provider": L.PROVIDER_NAME, "model": L.model_name(), "sent": {"sent": sent}, "action": "compound"}
+    if any(plan.category != category or category == "NULL"
+           for plan, category in zip(plans, categories, strict=True)):
+        return result | clarification
+    answers = []
+    for part, plan in zip(parts, plans, strict=True):
+        plan = _resolve_plan_action(plan, part)
+        out = _execute_plan(plan, part, brand_id, role, compound=True)
+        if not out:
+            return result | clarification
+        answers.append(out["answer"])
+    return result | {"answer": "\n\n".join(answers), "mode": "llm", "intent": "multi (planned)"}
+
+
+def _execute_plan(plan, message, brand_id, role, *, compound=False):
+    category = plan.category
+    if plan.action in {"clarify", "query_data"} and category == "manual" and not _NAVIGATION.search(T._norm(message)):
+        if not T.can_see(T.menu_by_id("manual"), role):
+            return None
+        vector = E.encode_query(message) if E.available() else None
+        hits = T.search_docs(message, "manual", brand_id, role=role, query_vector=vector)
+        if hits and "id" in hits[0]:
+            return _rule_answer(message, T._norm(message), False, "manual", brand_id, role,
+                                query_vector=vector, document_hits=hits)
+    if plan.action == "clarify":
+        return None
+    n = T._norm(message)
+    menu_ids = P.MENUS[category]
+    if plan.action == "open_screen":
+        query = message
+        if category == "education" and re.search(r"이수율|수강현황|교육현황|교육.*다들었|미이수|미수강", n):
+            query = T.menu_by_id("education_status")["name"]
+        if category == "review" and _REVIEW_SCREEN_REQUEST.search(n):
+            menu = T.literal_menu(message, menus=[T.menu_by_id(key) for key in menu_ids])
+            if menu is None:
+                query = T.menu_by_id("review_by_shop")["name"]
+        screens = T.find_screen(query, brand_id, role=role, menu_ids=menu_ids)
+        return _screen_answer(screens)
+    if plan.action in {"read_document", "list_documents"} and category in {"manual", "recipe"}:
+        if T._OTHER_BRAND.search(message):
+            return {"answer": "이 브랜드에 등록된 레시피와 매뉴얼만 안내할 수 있어요."}
+        if not T.can_see(T.menu_by_id(category), role):
+            return None
+        if listed := _document_list(message, n, brand_id, role, category=category):
+            return listed
+        if plan.action == "list_documents":
+            return None
+        vector = E.encode_query(message) if E.available() else None
+        if compound and category == "recipe":
+            hits = T.search_docs(message, category, brand_id, role=role, query_vector=vector)
+            variants = hits[0].get("candidates", []) if hits and hits[0].get("uncertain") else []
+            if len(variants) == 2:
+                answers = [_rule_answer(f"{name} 레시피", "", False, category, brand_id, role)["answer"]
+                           for name in variants]
+                return {"answer": "\n\n".join(answers)}
+            return _rule_answer(message, n, False, category, brand_id, role, query_vector=vector, document_hits=hits)
+        return _rule_answer(message, n, False, category, brand_id, role, query_vector=vector)
+    if plan.action in {"query_data", "compare_periods"} and category in {"review", "qsc"}:
+        if not T.can_see(T.menu_by_id(P.MENUS[category][0]), role):
+            return {"answer": "이 계정에서는 해당 업무 데이터를 볼 수 없어요."}
+        original_period = N.find_unsupported_period(message)
+        supported_qsc_year = (category == "qsc" and _QSC_YEAR.search(message)
+                              and N.qsc_stat(message) and not T.find_shops(message))
+        if original_period and not supported_qsc_year and T.resolve_date_range(message)[2] == "최근 7일":
+            return {"answer": f"'{original_period}' 기간 조회는 아직 지원하지 않아요. 어제·이번 주·이번 달·최근 30일 중에서 말씀해 주세요."}
+        if category == "review":
+            if compared := _period_compare(message, n, brand_id, role):
+                return compared
+        if plan.action != "compare_periods":
+            return _rule_answer(message, n, False, category, brand_id, role)
+    return None
 
 
 _POINTER_WORDS = re.compile(r"그거|그것|그건|그게|이거|이것|이건|저거|저것|거기|여기|그|이|저")
@@ -365,9 +643,8 @@ def _hot_ice(part):
     return f"{_ICE_HOT[m.group(1).lower()]} " + (part[:m.start()] + part[m.end():]).strip()
 
 
-def _combined_answer(msg, n, brand_id, role):
-    """'아메리카노랑 카페라떼 레시피 같이', '청결 불만 많은 매장 알려주고 위생 매뉴얼도' → 요청마다 따로 답해 이어 붙인다.
-    나눈 요청 중 하나라도 답을 못 찾으면 None (원래 흐름으로)."""
+def _compound_parts(msg, n):
+    """Split explicit parallel requests while keeping shop and period comparisons intact."""
     if not (_TOGETHER.search(msg) or _CLAUSE.search(msg)) or "비교" in n or len(T.find_shops(msg)) > 1:
         return None
     tail = _REQUEST_TAIL.search(msg)
@@ -387,6 +664,15 @@ def _combined_answer(msg, n, brand_id, role):
         if label and not own_request and not any(w in T._norm(part) for w in _TOPIC_WORDS):
             part = f"{part} {label}"
         fixed.append(_hot_ice(part).strip())
+    return fixed, tail
+
+
+def _combined_answer(msg, n, brand_id, role):
+    """Render the legacy answer for each identified part."""
+    split = _compound_parts(msg, n)
+    if not split:
+        return None
+    fixed, tail = split
     answers, found = [], 0
     for part in fixed:
         out = _rule(f"{part} {tail}", brand_id, role)
@@ -427,11 +713,11 @@ _NEW_DOCUMENT = re.compile(r"새로|신규|최근(?:에)?(?:등록|추가|올라
 _BARE_DOCUMENT = re.compile(r"(?:레시피|매뉴얼|가이드)(?:는|은|가|이)?(?:좀)?(?:알려줘|알려주세요|보여줘|보여주세요|어디있어|어딨어|뭐있어|있어)?[?!.]*")
 
 
-def _document_list(msg, n, brand_id, role):
+def _document_list(msg, n, brand_id, role, *, category=None):
     bare = _BARE_DOCUMENT.fullmatch(n)   # 이름 없이 '레시피 알려줘', '매뉴얼 어디 있어?' → 목록
     if not bare and (any(w in n for w in ("어디", "화면", "페이지")) or re.search(r"들어간|들어가는|넣은|넣는", n)):
         return None   # 화면 위치·재료 질문은 원래 흐름으로
-    is_manual = "매뉴얼" in n or "가이드" in n
+    is_manual = category == "manual" if category else ("매뉴얼" in n or "가이드" in n)
     is_new = bool(_NEW_DOCUMENT.search(n))
     groups = []
     for word, test in _RECIPE_GROUPS:
@@ -439,6 +725,8 @@ def _document_list(msg, n, brand_id, role):
             groups.append((word, test))
     asks_list = bare or (_LIST_WORDS.search(n) and (groups or re.search(r"전체|목록|리스트|전부|모두", n)))
     if not (asks_list or is_new) or not any(w in n for w in ("레시피", "메뉴", "음료", "종류", "매뉴얼", "가이드", *[g for g, _ in groups])):
+        return None
+    if category == "manual" and groups:
         return None
     if is_manual and not groups:
         rows, kind, screen = T.MANUALS, "매뉴얼", "manual"
@@ -526,9 +814,7 @@ def _period_compare(msg, n, brand_id, role):
     return {"answer": "\n".join(lines), "intent": "review (period compare)"}
 
 
-def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
-    """intent를 주면(AI가 판단한 질문 유형) 유형 판단을 건너뛰고 그 유형으로 답한다."""
-    n = T._norm(msg)
+def _guard(msg, role):
     # 범위 밖 요청(삭제·숨김·연락처·예측)은 질문 유형 판단보다 먼저 확인: 임베딩이 의도를 다르게 분류해도 거절 안내가 유지되도록
     refusal = N.find_refusal(msg)
     if refusal:
@@ -538,6 +824,14 @@ def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
         kind = "레시피라" if private["kind"] == "recipe" else "문서라"
         return {"answer": f"**{private['title']}**은(는) **비공개 {kind}** 내용을 안내할 수 없어요.\n"
                           "공개 여부를 바꾸거나 담당자에게 문의해 주세요.", "mode": "rule", "intent": "- (private document)", "role": role}
+    return None
+
+
+def _rule(msg, brand_id, role=T.DEFAULT_ROLE, intent=None):
+    """intent를 주면(AI가 판단한 질문 유형) 유형 판단을 건너뛰고 그 유형으로 답한다."""
+    if guarded := _guard(msg, role):
+        return guarded
+    n = T._norm(msg)
     vague = _vague_answer(msg, n, brand_id)
     if vague:
         return {"answer": vague, "mode": "rule", "intent": "- (vague)", "role": role}
@@ -615,12 +909,15 @@ def _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector):
     return out
 
 
+_QSC_YEAR = re.compile(r"올해|금년|올\s*한\s*해")
+
+
 def _qsc_stat_answer(msg, region, brand_id):
     """QSC 평균·점검 횟수·점수 변화 질문에 답한다. 해당 질문이 아니면 None."""
     stat = N.qsc_stat(msg)
     if not stat:
         return None
-    if re.search(r"올해|금년|올\s*한\s*해", msg):
+    if _QSC_YEAR.search(msg):
         d1, d2, label = T.TODAY.replace(month=1, day=1), T.TODAY, f"올해({T.TODAY.year}년)"
     elif stat == "change" and not N.find_period(msg) and "지난주" not in T._norm(msg):
         d1 = d2 = None
@@ -776,7 +1073,6 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
         lines.append(_link(f"{worst['shop']} 리뷰 보기", worst["path"]))
         lines.append(_link("지점별 리뷰현황 열기", st["screen_path"]))
         return {"answer": "\n".join(lines), "mode": "rule"}
-
     # 2) QSC 결과 (만들기·등록 같은 '하는 법' 질문은 화면 안내로)
     if intent == "qsc" and not any(w in n for w in T.CREATE_WORDS) and not is_where:
         resolved = _with_resolved_shop(msg, is_where, intent, brand_id, role, query_vector)
@@ -912,7 +1208,8 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
     if intent == "screen" and _REVIEW_SCREEN_REQUEST.search(n):
         screens = T.find_screen(T.menu_by_id("review_by_shop")["name"], brand_id, role=role)
     else:
-        screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector)
+        group = "교육시스템(LMS)" if intent == "education" else None
+        screens = T.find_screen(msg, brand_id, role=role, query_vector=query_vector, group=group)
     if isinstance(screens, dict) and screens.get("uncertain"):
         if query_vector is not None and intent == "screen":
             hits = T.search_docs(msg, "manual", brand_id, role=role, query_vector=query_vector)
@@ -920,6 +1217,18 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
                 return _rule_answer(msg, n, False, "manual", brand_id, role, query_vector, document_hits=hits) | {
                     "intent": "manual (body evidence)"}
         return {"answer": "어떤 프랜솔 화면을 찾으시나요? 메뉴 이름이나 하려는 작업을 조금 더 구체적으로 알려 주세요.", "mode": "rule"}
+    if screen_answer := _screen_answer(screens):
+        return screen_answer
+
+    if is_where:   # '그거 어디서 봐?'처럼 화면을 찾는데 무엇인지 모를 때
+        return {"answer": "어떤 프랜솔 화면을 찾으시나요? 메뉴 이름이나 하려는 작업을 조금 더 구체적으로 알려 주세요.", "mode": "rule"}
+    return {"answer": "질문을 이해하지 못했어요. 이렇게 물어보세요.\n- 아이스 아메리카노 레시피 알려줘\n- 어제 리뷰 안 좋았던 매장은?\n"
+                      "- 부산서면점 QSC 결과 어때?\n- 교육 이수율 어디서 봐?", "mode": "rule"}
+
+
+def _screen_answer(screens):
+    if not screens or isinstance(screens, dict) and screens.get("uncertain"):
+        return None
     if isinstance(screens, dict):  # 가장 잘 맞는 메뉴가 권한 밖
         d = screens["denied"]
         lines = [f"**{d['name']}**({d['location']}) 메뉴는 **{screens['role']} 계정에서는 볼 수 없어요.**",
@@ -934,8 +1243,3 @@ def _rule_answer(msg, n, is_where, intent, brand_id, role, query_vector=None, *,
         if len(screens) > 1:
             lines.append("\n관련 화면: " + " · ".join(_link(x["name"], x["path"]) for x in screens[1:]))
         return {"answer": "\n".join(lines), "mode": "rule"}
-
-    if is_where:   # '그거 어디서 봐?'처럼 화면을 찾는데 무엇인지 모를 때
-        return {"answer": "어떤 프랜솔 화면을 찾으시나요? 메뉴 이름이나 하려는 작업을 조금 더 구체적으로 알려 주세요.", "mode": "rule"}
-    return {"answer": "질문을 이해하지 못했어요. 이렇게 물어보세요.\n- 아이스 아메리카노 레시피 알려줘\n- 어제 리뷰 안 좋았던 매장은?\n"
-                      "- 부산서면점 QSC 결과 어때?\n- 교육 이수율 어디서 봐?", "mode": "rule"}

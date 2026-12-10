@@ -2,10 +2,13 @@
 (() => {
   const panel = document.getElementById("panel"), msgs = document.getElementById("msgs");
   const input = document.getElementById("q");
+  const mode = document.getElementById("mode");
+  const routingLabels = { jeff: "Jeff + LLM", jev: "JEV + LLM", legacy: "키워드 + 임베딩" };
   const history = [];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const UNSURE = ["어떤 작업을 원하시는지", "질문을 이해하지 못했어요", "어떤 프랜솔 화면을 찾으시나요"];
   let unsure = 0;
+  let hasReply = false;
   const EXAMPLES = ["아이스 아메리카노 레시피 알려줘", "어제 리뷰가 안 좋았던 매장은?", "QSC 점수 낮은 매장", "교육 이수율 어디서 봐?", "직원 월급 어디서 줘?"];
 
   // AI 창과 채널톡 창은 같은 자리에 열리므로 한 번에 하나만 연다.
@@ -31,7 +34,7 @@
   document.getElementById("ask").onsubmit = e => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); };
 
   fetch("/api/info").then(r => r.json()).then(i => {
-    document.getElementById("mode").textContent = i.mode === "llm" ? `기본 모드 + AI(${i.llm} · ${i.model})` : `기본 모드(${i.search === "embedding" ? "임베딩 검색" : "키워드"}) · AI 미연결`;
+    if (!hasReply) mode.textContent = routingLabels[i.intent_provider] ?? routingLabels.legacy;
   });
   add("a", "안녕하세요! 프랜솔 AI 도우미예요.\n레시피·매뉴얼 검색, 리뷰·QSC 요약, 메뉴 위치 안내를 도와드려요.");
 
@@ -58,7 +61,21 @@
       const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, history, brand_id: 298, role: "staff" }) });
       const out = await r.json();
-      wait.remove(); add("a", out.answer);
+      if (routingLabels[out.routing]) {
+        hasReply = true;
+        mode.textContent = routingLabels[out.routing];
+      }
+      wait.remove();
+      const answer = add("a", out.answer);
+      const classifications = out.classifications ?? (out.classification ? [out.classification] : []);
+      if (classifications.length) {
+        const result = document.createElement("small");
+        result.className = "classification";
+        const provider = classifications[0].provider === "jeff" ? "Jeff" : "Jev";
+        result.textContent = `${provider} 분류 · ${classifications.map(item => item.category).join(", ")}`;
+        answer.appendChild(result);
+        msgs.scrollTop = msgs.scrollHeight;
+      }
       history.push({ role: "user", content: text }, { role: "assistant", content: out.answer });
       // 두 번 연속 이해하지 못하면 상담원 연결을 권한다.
       unsure = UNSURE.some(p => out.answer.startsWith(p)) ? unsure + 1 : 0;

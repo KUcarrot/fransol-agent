@@ -9,6 +9,7 @@
 """
 
 import re
+import unicodedata
 
 # ---------------- 리뷰 표현 (agent.py _intent에서 이동·확장) ----------------
 # 표준 단어 → 사용자 표현들. "표준 단어가 문장에 있으면 ~로 본다"로 쓴다.
@@ -281,6 +282,7 @@ def review_signal(text):
 _DOCUMENT_LABELS = {"레시피": "recipe", "렛시피": "recipe", "recipe": "recipe",
                     "매뉴얼": "manual", "가이드": "manual", "manual": "manual"}
 _DOCUMENT_LABEL = re.compile(r"^(레시피|렛시피|recipe|매뉴얼|가이드|manual)|(레시피|렛시피|recipe|매뉴얼|가이드|manual)$")
+_DOCUMENT_QUESTION = re.compile(r"(레시피|렛시피|recipe|매뉴얼|가이드|manual)(?:은|는|이|가)?(?:뭐야|뭐예요|뭔가요|무엇인가요)$")
 _DOCUMENT_REQUEST = re.compile(
     r"^(?:혹시|아침에)|(?:(?:좀)?알려(?:주실수있을까요|주실수있나요|주세요|줘|줄래)|"
     r"보여(?:주세요|줘|줄래)|찾아(?:주세요|줘)|"
@@ -298,6 +300,7 @@ def document_subject(text):
     """요청어를 양 끝에서만 제거하고, 문서 종류와 명시된 사이즈를 따로 반환한다."""
     sizes = tuple(dict.fromkeys(match.upper() for match in _RECIPE_SIZE.findall(text)))
     subject = re.sub(r"[\s.!?·…]", "", _RECIPE_SIZE.sub("", text.lower()))
+    subject = _DOCUMENT_QUESTION.sub(r"\1", subject)
     while True:
         trimmed = _DOCUMENT_REQUEST.sub("", subject)
         if trimmed == subject:
@@ -415,3 +418,48 @@ def fix_typos(text):
     for pattern, word in _TYPOS:
         t = pattern.sub(word, t)
     return t.strip() if t.strip() else (text or "")
+
+
+_RECIPE_REQUESTS = ("어떻게 만들어", "어떻게 만들어야 해", "어떻게 만들지", "만드는 법", "만드는 방법")
+_SIMPLE_FINALS = str.maketrans("ᆨᆩᆫᆮᆯᆷᆸᆺᆻᆼᆽᆾᆿᇀᇁᇂ", "ᄀᄁᄂᄃᄅᄆᄇᄉᄊᄋᄌᄎᄏᄐᄑᄒ")
+
+
+def _one_jamo_edit(word, expected):
+    word = unicodedata.normalize("NFKC", word)
+    if not re.fullmatch(r"[가-힣]+", word):
+        return False
+    if word == expected:
+        return True
+    actual, target = (unicodedata.normalize("NFD", text).translate(_SIMPLE_FINALS)
+                      for text in (word, expected))
+    # 받침 연음과 ㅎ 뒤의 거센소리를 그대로 적은 표기.
+    if actual in {target.replace("ᄅᄋ", "ᄅ"), target.replace("ᄒᄀ", "ᄏ")}:
+        return True
+    if abs(len(actual) - len(target)) > 1:
+        return False
+    if len(actual) > len(target):
+        actual, target = target, actual
+    for i, (a, b) in enumerate(zip(actual, target)):
+        if a == b:
+            continue
+        if len(actual) < len(target):
+            return actual[i:] == target[i + 1:]
+        return (actual[i + 1:] == target[i + 1:]
+                or (actual[i:i + 2] == target[i:i + 2][::-1]
+                    and actual[i + 2:] == target[i + 2:]))
+    return len(actual) < len(target)
+
+
+def recipe_request_correction(words):
+    """지원하는 제조 요청과 비교해 토큰 한 곳의 오타만 보정한다."""
+    candidates = set()
+    for request in _RECIPE_REQUESTS:
+        expected = request.split()
+        if len(words) != len(expected):
+            continue
+        differences = [(word, target) for word, target in zip(words, expected) if word != target]
+        if not differences:
+            return None
+        if len(differences) == 1 and _one_jamo_edit(*differences[0]):
+            candidates.add(request)
+    return next(iter(candidates)) if len(candidates) == 1 else None
