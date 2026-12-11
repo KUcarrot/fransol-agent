@@ -205,49 +205,24 @@ $env:QUESTION_LOG = 'off'
 
 ```text
 fransol-agent/
-├── .env.example                          환경 변수 예시
-├── requirements.txt                      실행 의존성
-├── config.py                             환경 변수와 기본값
-├── demo_data.py                          가상 데이터 로딩
-├── date_ranges.py                        질문의 조회 기간 해석
-├── server.py                             FastAPI 진입점, 요청 모델, API, 정적 파일, 질문 로그
-├── agent.py                              reply()에서 주 경로와 보조 경로 선택, 권한과 답변 조립
-├── intent_classifier.py                  Jeff/JEV 클라이언트, 분류 기준과 라벨 검증
-├── chat_planner.py                       ActionPlan/CompoundPlan 스키마, LLM 동작 판단 결과 검증
-├── llm.py                                Ollama/Claude 호출, 보조 경로의 조건 추출
-├── mask.py                               질문의 개인정보 마스킹과 전송 전 확인
-├── normalize.py                          오타, 기간, 매장·리뷰·문서 표현 정규화
-├── tools.py                              데이터 로딩, 메뉴·문서 검색, 리뷰·QSC 집계, 링크 생성
-├── embed.py                              SRoBERTa 로딩, 벡터 캐시, 검색 단계별 유사도 기준
-├── web/
-│   ├── index.html                        프랜솔 모의 화면과 채팅·채널톡 패널
-│   ├── widget.js                         입력과 대화 기록, /api/chat 호출, 경로 표시, 이동 버튼
-│   ├── app.js                            /api/data에서 샘플을 읽어 모의 화면 구성
-│   └── style.css                         모의 화면과 위젯 스타일
-├── data/
-│   ├── menu_map.json                     메뉴 ID, 주소, 표시 이름, 역할, 키워드
-│   ├── shops.json                        가상 매장과 지역
-│   ├── mock_reviews.json                 챗봇과 리뷰 화면에서 사용하는 가상 리뷰
-│   ├── reviews.json                      생성기가 출력하는 리뷰 샘플
-│   ├── qsc.json                          가상 매장 점검 결과
-│   ├── recipes.json                      가상 레시피 본문과 공개 설정
-│   ├── manuals.json                      가상 매뉴얼 본문과 공개 설정
-│   ├── team/                             의도·메뉴·문서·리뷰 범위 평가 문항과 데이터
-│   └── .embed_cache/                     로컬 임베딩 모델·벡터 캐시, 실행 시 생성
-├── evaluation/
-│   ├── stage_jeff_adapter.py             FranSOL LoRA를 Jeff v1.2 어댑터 경로에 준비
-│   ├── test_intent_classifier.py          모의 모델 호출로 분류·동작·되묻기·장애 전환 검사
-│   ├── mask_test.py                      개인정보 예제와 정상 질문의 마스킹 검사
-│   ├── check_document_search.py          검색된 문서 ID, 근거 문구, 비공개 문서 처리 확인
-│   ├── llm_eval.py                        보조 경로의 LLM 조회 조건 추출 평가
-│   └── calibrate_thresholds.py            SRoBERTa 검색의 점수와 순위 차이 기준 보정
-├── regression.py                         임베딩·키워드 양쪽의 대표 질문 회귀 검사
-├── compare.py                            같은 질문의 키워드·임베딩 답변 비교
-├── gen_data.py                           가상 데이터와 선택 사항인 엑셀 출력 생성
-├── templates/                            팀 가상 데이터 입력 양식
-├── output/                               로컬 어댑터, 실험 결과, 로그 등 Git 제외 경로
-├── NORMALIZE.md                          표현 정규화 설계와 검토 사항
-└── CONTRIBUTING.md                       커밋, 브랜치, PR, 샘플 데이터 작업 규칙
+├── server.py               # FastAPI와 채팅 요청 진입점
+├── agent.py                # 질문 처리, 조회, 답변과 링크 구성
+├── intent_classifier.py    # Jeff / JEV 업무 분류
+├── chat_planner.py         # LLM 동작 판단과 계획 검증
+├── llm.py                  # Ollama / Claude 호출
+├── mask.py                 # 모델에 보내기 전 질문 마스킹
+├── tools.py                # 메뉴·문서 검색, 리뷰·QSC 조회
+├── normalize.py            # 질문 표현 정규화
+├── date_ranges.py          # 조회 기간 해석
+├── embed.py                # 임베딩 모델과 벡터 검색
+├── demo_data.py            # 데모 데이터 로딩
+├── web/                    # 데모 화면과 채팅 위젯
+├── data/                   # 가상 데이터와 평가 문항
+├── evaluation/             # 테스트, 평가, LoRA 준비
+├── regression.py           # 검색·응답 회귀 테스트
+├── config.py               # 환경 변수와 실행 기본값
+├── .env.example            # 환경 변수 예시
+└── requirements.txt        # Python 의존성
 ```
 
 ### Request Flow
@@ -277,10 +252,8 @@ web/widget.js
 
 ### Code Reading Guide
 
-1. [server.py](server.py)에서 채팅 입력과 응답 경계를 확인하고, [agent.py](agent.py)의 `reply()`와 `_planned_answer()`에서 주 경로와 장애 전환을 읽는다.
-2. [intent_classifier.py](intent_classifier.py)에서 Jeff/JEV가 받는 질문과 라벨을 확인한다. [chat_planner.py](chat_planner.py)의 `ActionPlan`과 `CompoundPlan`을 보면 LLM이 정하는 범위를 알 수 있다. 실제 모델 요청 구현은 [llm.py](llm.py)에 있다.
-3. [agent.py](agent.py)의 `_execute_plan()`에서 어떤 조회 함수를 부르는지 확인한다. [tools.py](tools.py)의 `find_screen()`, `search_docs()`, `get_review_stats()`, `get_qsc_results()`가 메뉴와 데이터 제공 방식을 보여준다. 표현을 기간·지역·업무 조건으로 바꾸는 규칙은 [normalize.py](normalize.py)와 [NORMALIZE.md](NORMALIZE.md)에 있다.
-4. [web/widget.js](web/widget.js)에서 서버 응답이 이동 버튼과 경로 표시로 이어지는 방식을, [evaluation/test_intent_classifier.py](evaluation/test_intent_classifier.py)에서 복합 질문·되묻기·모델 장애 사례를 확인한다.
+- **채팅 흐름**은 `server.py` → `agent.py` 순서로 읽는다. `agent.py`에서 `intent_classifier.py`와 `chat_planner.py`를 호출하고, `tools.py`의 조회 결과로 답변을 구성한다.
+- **화면과 설정**은 `web/widget.js`와 `config.py`를 확인한다. 위젯은 응답의 안내 링크를 이동 버튼으로 표시하고, 설정 파일은 분류기와 LLM의 기본값을 관리한다.
 
 ### Search, Data, and Privacy
 
