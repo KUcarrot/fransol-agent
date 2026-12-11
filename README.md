@@ -205,7 +205,6 @@ $env:QUESTION_LOG = 'off'
 
 ```text
 fransol-agent/
-├── .python-version                       Python 실행 버전
 ├── .env.example                          환경 변수 예시
 ├── requirements.txt                      실행 의존성
 ├── config.py                             환경 변수와 기본값
