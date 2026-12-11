@@ -1,23 +1,13 @@
-"""AI(LLM) 연결부. 어떤 AI를 쓸지는 환경변수 LLM_PROVIDER 하나로 바꾼다.
+"""Ollama와 Claude에 구조화된 동작 계획 또는 조회 조건을 요청한다.
 
-  LLM_PROVIDER=none     AI를 쓰지 않음 (기본값. 규칙 + 임베딩만으로 답변)
-  LLM_PROVIDER=ollama   내 PC에서 도는 무료 AI (Ollama). 질문이 PC 밖으로 나가지 않음
-  LLM_PROVIDER=claude   Claude API (ANTHROPIC_API_KEY 필요)
-
-AI가 하는 일은 '질문 이해' 하나뿐이다. 가린 질문 문장만 받아 아래 형식의 JSON을 돌려준다.
-    "어제 [매장1] 불만 리뷰" → {"intent": "review", "shops": ["[매장1]"], "region": "", "period": "어제", "sentiment": "부정", "query": ""}
-보내기 전에 mask.py가 매장명·이름·전화·이메일·주소·긴 번호를 기호로 가리고, 받은 뒤 서버 안에서 되돌린다.
-가린 뒤에도 번호·'@'가 남으면 AI에 보내지 않는다 (애매하면 보내지 않음).
-답변 문장·숫자·링크는 서버(agent.py + tools.py)가 데이터에서 직접 만든다.
-그래서 AI에는 리뷰 본문·점수 같은 조회 결과가 절대 가지 않는다.
-
-새 AI를 붙이려면 Provider 클래스 하나(complete_json)를 만들고 PROVIDERS에 등록하면 된다.
+주 채팅 경로는 chat_planner.py의 동작 계획 스키마를 사용한다.
+보조 경로는 understand()로 가린 질문에서 조회 조건을 추출한다.
 """
 import json
-import os
-import urllib.request
 import urllib.error
+import urllib.request
 
+import config
 import mask as M
 
 INTENTS = ["review", "qsc", "recipe", "manual", "screen", "unknown"]
@@ -90,9 +80,9 @@ class OllamaProvider(Provider):
     name = "ollama"
 
     def __init__(self):
-        self.model = os.environ.get("LLM_MODEL", "qwen2.5:7b")
-        self.url = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/") + "/api/chat"
-        self.timeout = float(os.environ.get("LLM_TIMEOUT", "30"))
+        self.model = config.llm_model(self.name)
+        self.url = config.ollama_url()
+        self.timeout = config.llm_timeout()
 
     def complete_json(self, system, examples, question, *, schema=SCHEMA):
         messages = [{"role": "system", "content": system}]
@@ -125,18 +115,28 @@ class ClaudeProvider(Provider):
 
     def __init__(self):
         import anthropic
-        self.model = os.environ.get("LLM_MODEL") or os.environ.get("AGENT_MODEL") or "claude-opus-5-5"
-        self.client = anthropic.Anthropic(timeout=float(os.environ.get("LLM_TIMEOUT", "60")))
+        self.model = config.llm_model(self.name)
+        self.client = anthropic.Anthropic(timeout=config.llm_timeout())
 
     def complete_json(self, system, examples, question, *, schema=SCHEMA):
+        from anthropic import APITimeoutError, transform_schema
+
         shots = "\n".join(f"질문: {q}\nJSON: {json.dumps(a, ensure_ascii=False)}" for q, a in examples)
-        resp = self.client.beta.messages.create(
-            model=self.model, max_tokens=1024,
-            system=f"{system}\n\n예시\n{shots}" if examples else system,
-            messages=[{"role": "user", "content": question}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
-            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-        )
+        # Claude가 받지 못하는 배열 길이 등은 서버의 Pydantic 모델에서 검사한다.
+        claude_schema = transform_schema(schema)
+        try:
+            resp = self.client.beta.messages.create(
+                model=self.model, max_tokens=1024,
+                system=f"{system}\n\n예시\n{shots}" if examples else system,
+                messages=[{"role": "user", "content": question}],
+                output_config={
+                    "effort": "low",
+                    "format": {"type": "json_schema", "schema": claude_schema},
+                },
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            )
+        except APITimeoutError as error:
+            raise TimeoutError("Claude 요청 시간이 초과되었습니다.") from error
         if resp.stop_reason == "refusal":
             return None
         return json.loads(next(b.text for b in resp.content if b.type == "text"))
@@ -145,14 +145,7 @@ class ClaudeProvider(Provider):
 PROVIDERS = {"ollama": OllamaProvider, "claude": ClaudeProvider}
 
 
-def _provider_name():
-    name = (os.environ.get("LLM_PROVIDER") or "").strip().lower()
-    if not name and os.environ.get("AGENT_MODE") == "claude":   # 예전 설정 호환
-        name = "claude"
-    return name if name in PROVIDERS else "none"
-
-
-PROVIDER_NAME = _provider_name()
+PROVIDER_NAME = config.llm_provider()
 _provider = None
 
 
@@ -166,9 +159,11 @@ def provider():
     return _provider
 
 
-def model_name():
-    p = provider()
-    return p.model if p else None
+def model_name() -> str | None:
+    """현재 모델 이름을 반환한다. 연결 객체는 실제 모델 호출 때 생성한다."""
+    if _provider is not None:
+        return _provider.model
+    return None if PROVIDER_NAME == "none" else config.llm_model(PROVIDER_NAME)
 
 
 def _clean(raw):

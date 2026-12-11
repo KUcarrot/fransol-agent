@@ -11,6 +11,14 @@
 import re
 import unicodedata
 
+from demo_data import records
+
+_SEARCH_STOP_WORDS = (
+    "레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는",
+    "만들어", "법", "방법", "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐",
+    "보는", "화면", "해줘", "렛시피", "요", "?", "!",
+)
+
 # ---------------- 리뷰 표현 (agent.py _intent에서 이동·확장) ----------------
 # 표준 단어 → 사용자 표현들. "표준 단어가 문장에 있으면 ~로 본다"로 쓴다.
 REVIEW_SYNONYMS = {
@@ -249,7 +257,7 @@ def generic_menu_candidates(text):
         if term in t:
             family = "라떼" if term == "라테" else term
             hits = [
-                row["title"] for row in _recipes() if row["is_public"]
+                row["title"] for row in records("recipes") if row["is_public"]
                 and any(family in name or term in name for name in (row["title"], *row.get("aliases", [])))
             ]
             if len(hits) > 1:
@@ -257,19 +265,20 @@ def generic_menu_candidates(text):
     return None, []
 
 
+def compact_text(text: str) -> str:
+    """공백을 제거하고 영문을 소문자로 바꾼다."""
+    return re.sub(r"\s+", "", text.lower())
+
+
+def remove_search_stop_words(text: str) -> str:
+    """문서 제목 판별과 검색 점수 계산에 공통인 불용어를 제거한다."""
+    for word in _SEARCH_STOP_WORDS:
+        text = text.replace(word, " ")
+    return text
+
+
 def _plain(text):
-    """질문에서 검색 제외 단어(레시피, 알려줘 등)를 뺀 뒤 특수문자 제거. tools._score와 같은 전처리."""
-    import re as _re
-    from tools import STOP
-    t = text or ""
-    for w in STOP:
-        t = t.replace(w, " ")
-    return _re.sub(r"[^가-힣a-z0-9]", "", t.lower())
-
-
-def _recipes():
-    from tools import RECIPES
-    return RECIPES
+    return re.sub(r"[^가-힣a-z0-9]", "", remove_search_stop_words(text or "").lower())
 
 
 def review_signal(text):

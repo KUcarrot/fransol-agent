@@ -35,9 +35,13 @@ def run(mode):
         "    out.append({'first':r['answer'].split(chr(10))[0][:70],'intent':r.get('intent','')})\n"
         "print(json.dumps(out,ensure_ascii=False))\n"
     )
-    env = dict(os.environ, SEARCH_MODE=mode, AGENT_MODE="rule")
+    env = dict(
+        os.environ, SEARCH_MODE=mode, INTENT_PROVIDER="none", LLM_PROVIDER="none",
+        PYTHONIOENCODING="utf-8",
+    )
     res = subprocess.run([sys.executable, "-c", code, json.dumps(QUESTIONS, ensure_ascii=False)],
-                         capture_output=True, text=True, env=env, cwd=os.path.dirname(os.path.abspath(__file__)))
+                         capture_output=True, encoding="utf-8", env=env,
+                         cwd=os.path.dirname(os.path.abspath(__file__)))
     lines = [l for l in res.stdout.splitlines() if l.startswith("[")]
     if not lines:
         sys.exit(res.stderr)

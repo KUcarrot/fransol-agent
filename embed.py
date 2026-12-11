@@ -1,17 +1,17 @@
 """SRoBERTa를 사용한 로컬 의미 검색과 질문 분류."""
 import hashlib
 import json
-import os
-from pathlib import Path
 from threading import Lock
 
 import numpy as np
 
-SROBERTA = "jhgan/ko-sroberta-multitask"
+import config
+
+SROBERTA = config.SROBERTA_MODEL
 SROBERTA_REVISION = "8fca7c9c98c26599be0e14b9916b11a756a26f19"
-MODEL_NAME = os.environ.get("EMBED_MODEL", SROBERTA)
-CACHE = Path(__file__).parent / "data" / ".embed_cache"
-MODEL_DIR = Path(os.environ.get("EMBED_MODEL_DIR", str(CACHE / "models")))
+MODEL_NAME = config.EMBED_MODEL
+CACHE = config.EMBED_CACHE_DIR
+MODEL_DIR = config.EMBED_MODEL_DIR
 SROBERTA_GATES = {"intent": (0.62, 0.16), "menu": (0.70, 0.00),
                   "recipe": (0.60, 0.06), "manual": (0.60, 0.06),
                   "manual_semantic": (0.70, 0.06), "coffee_temperature": (0.70, 0.035),
@@ -44,7 +44,7 @@ INTENT_EXAMPLES = {
 }
 
 _model = None
-_disabled = os.environ.get("SEARCH_MODE", "embedding") == "keyword"
+_disabled = config.SEARCH_MODE == "keyword"
 _model_lock = Lock()
 
 

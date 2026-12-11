@@ -1,213 +1,315 @@
-# 프랜솔 AI 에이전트 프로토타입
+# FranSOL AI Agent
 
-프랜솔 PC웹 우측 하단, 채널톡 버튼 왼쪽에 나란히 들어갈 AI 도우미 프로토타입입니다. (본사 직원 PC웹 대상, 점주 앱은 범위 밖)
-**실데이터를 쓰지 않습니다.** 매장·QSC·레시피는 생성기로 만든 더미 데이터이며, 챗봇과 웹 리뷰 화면은 `data/mock_reviews.json`을 사용합니다.
+프랜솔 본사 직원이 PC 웹의 채팅 위젯에서 레시피와 매뉴얼을 찾고, 매장 리뷰와 QSC 점검 결과를 조회하고, 업무 화면으로 이동하는 프로토타입이다. 채팅 버튼은 우측 하단에서 채널톡 버튼 왼쪽에 배치한다. 데모는 저장소에 포함된 가상 매장, 리뷰, QSC, 레시피, 매뉴얼 데이터를 사용한다.
 
-**본사직원 계정 기준**으로 동작합니다(2026-11-26, 본사직원0082 계정에서 확인).
-- 메뉴: 본사직원에게 보이는 20개만 안내합니다. 노무·매장리스트·멤버·전자계약처럼 권한 밖 메뉴를 물으면 "본사직원 계정에서는 볼 수 없어요"라고 답합니다.
-- 데이터 칸: 프랜솔 레시피·매뉴얼·지점별 리뷰현황 화면의 칸 이름과 같게 맞췄습니다(감정, AI 스코어, 리뷰 카테고리, 공개 여부 등).
-- 비공개 레시피·매뉴얼은 내용을 안내하지 않습니다.
-- 역할은 `role`(staff=본사직원, master=본부 마스터)로 바꿀 수 있습니다. 메뉴별 권한은 `data/menu_map.json`의 `roles` 칸.
+주 실행 구성은 **Jeff + LLM**이다. Jeff가 질문의 업무를 분류하면 LLM이 분류 결과와 질문을 보고 동작을 정한다. FastAPI 서버가 권한을 확인하고, 필요한 데이터와 메뉴를 조회해 답변을 만든다. 로컬에서는 Jeff와 Ollama의 `qwen2.5:7b`를 사용한다. 위솝 환경에서는 의도 분류기를 TypeSafe JEV API로, 동작 판단 모델을 Claude API로 각각 전환할 수 있다. 키워드·임베딩 경로는 모델 장애 시 대체 경로이자 비교 실행용이다.
 
-## 할 수 있는 것
+- [Quick Start](#quick-start)
+- [실행 예시](#실행-예시)
+- [Configuration](#configuration)
+- [Architecture](#architecture)
+- [API](#api)
+- [WESOP Integration](#wesop-integration)
+- [Jeff LoRA](#jeff-lora)
 
-| 단계 | 예시 질문 | 결과 |
-|---|---|---|
-| Lv1 조회 | 아이스 아메리카노 레시피 알려줘 / 아아 어떻게 만들어? | 레시피 요약 + [레시피 화면에서 보기] |
-| Lv1 조회 | 어제 리뷰가 안 좋았던 매장은? | 평점 낮은 매장 순위 + 대표 불만 + 지침 + 관련 매뉴얼 링크 |
-| Lv1 조회 | 부산서면점 QSC 결과 어때? / QSC 점수 낮은 매장 | 총점·영역별 점수·감점 항목·지난 점검 대비 + 지침 |
-| Lv2 안내 | 교육 이수율 어디서 봐? / 급여명세서 보내려면? | 메뉴 위치·기능 설명 + 해당 화면 이동 |
-| Lv2 안내 | 점검표 새로 만들고 싶어 | **생성 창이 열린 상태**로 이동 |
+## Quick Start
 
-## 실행
+Windows PowerShell에서 실행한다. 아래 명령은 FranSOL 서버용 터미널, Jeff 서버용 터미널, 확인용 터미널을 따로 사용한다. FranSOL과 Jeff v1.2는 Windows에서 Python 3.12.16과 uv로 실행한다. Jeff는 별도 체크아웃과 가상환경을 사용한다. [Jeff v1.2 릴리스](https://github.com/firelex/jeff/releases/tag/v1.2)
 
-```bash
-python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn fastembed
-.venv/bin/pip install anthropic           # (선택) LLM_PROVIDER=claude 쓸 때만
-.venv/bin/pip install openpyxl            # (선택) 더미 데이터 엑셀 출력용
-.venv/bin/python gen_data.py              # 더미 데이터 생성 → data/*.json + output/더미데이터.xlsx
-.venv/bin/uvicorn server:app --port 8082  # http://localhost:8082
-```
+### 1. FranSOL 환경 준비
 
-- **기본 모드**로 실행됩니다. 질문 유형 판단과 문서·화면 찾기를 **임베딩 검색**(서버 안에서만 동작)으로 합니다.
-  - 기본 모델은 `jhgan/ko-sroberta-multitask`입니다. 처음 한 번 약 440MB의 ONNX 가중치를 내려받아 `data/.embed_cache/models`에 저장합니다.
-  - 메뉴·문서 검색과 질문 의도 판별에 같은 모델을 사용합니다. 의도는 1위 유사도 0.62 이상이고 1·2위 차이가 0.16 이상일 때, 메뉴는 1위 유사도가 0.70 이상일 때 의미 검색 결과를 사용합니다. 기준에 미달하면 추가 정보를 요청합니다.
-  - `SEARCH_MODE=keyword`로 키워드 모드를 선택할 수 있습니다. 모델 로딩에 실패해도 키워드 모드로 돌아갑니다. 다른 FastEmbed 모델을 비교하려면 `EMBED_MODEL`을 지정합니다.
-- **AI(LLM)는 선택입니다.** `LLM_PROVIDER` 하나로 바꿉니다. 어떤 AI를 써도 **AI에는 질문 문장만** 가고, 답변은 서버가 데이터로 만듭니다.
-
-  | `LLM_PROVIDER` | 쓰는 AI | 질문이 PC 밖으로 나가나 | 준비 |
-  |---|---|---|---|
-  | `none` (기본) | 없음 (규칙 + 임베딩) | 안 나감 | 없음 |
-  | `ollama` | 내 PC의 무료 모델 (기본 `qwen2.5:7b`) | 안 나감 | [Ollama](https://ollama.com) 설치 후 `ollama pull qwen2.5:7b` |
-  | `claude` | Claude API (기본 `claude-opus-5-5`) | 질문 문장만 나감 | `ANTHROPIC_API_KEY` |
-
-  ```bash
-  LLM_PROVIDER=ollama .venv/bin/uvicorn server:app --port 8082
-  LLM_PROVIDER=ollama LLM_MODEL=exaone3.5:7.8b .venv/bin/uvicorn server:app --port 8082   # 다른 모델
-  ```
-  - `LLM_ROUTE=fallback`(기본): 규칙·임베딩이 이해하지 못한 질문만 AI에 묻습니다. `always`: 모든 질문을 AI가 먼저 이해합니다(정확도 비교용).
-  - AI 연결이 안 되면(Ollama 꺼짐, 키 없음 등) 규칙 답변 그대로 나갑니다.
-  - 그 밖의 설정: `LLM_MODEL`(모델 이름), `OLLAMA_URL`(기본 `http://localhost:11434`), `LLM_TIMEOUT`(초, Ollama 기본 30, Claude 기본 60).
-
-### Jeff와 JEV 의도 분류
-
-`POST /api/chat`에서 Jeff 또는 JEV는 `review`(매장리뷰 분석), `qsc`(매장점검), `manual`(매뉴얼), `recipe`(레시피), `education`(LMS), `NULL`(지원 범위 밖) 중 하나를 반환합니다. Agent LLM은 분류 결과를 참고해 카테고리와 동작을 반환합니다. 두 카테고리가 일치하면 서버가 원문으로 기존 메뉴·문서 검색 또는 조회 조건 추출을 실행하고 권한을 확인합니다. 다르면 사용자에게 되묻고, 둘 다 `NULL`이면 지원 범위를 안내합니다.
-
-```bash
-curl -s http://127.0.0.1:8082/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"교육 이수율 화면 어디야?"}'
-# 응답 예시의 일부: {"classification":{"provider":"jeff","category":"education"}}
-```
-
-`INTENT_PROVIDER=jeff`는 로컬 Jeff를, `INTENT_PROVIDER=jev`는 TypeSafe JEV API를 사용합니다. 두 모드 모두 동작 결정을 위해 `LLM_PROVIDER=ollama` 또는 `claude` 설정이 필요합니다. 각 모델에는 마스킹한 질문을 보내고, 권한 확인과 답변 형식은 서버에서 처리합니다. `INTENT_PROVIDER=none`(기본값)은 기존 키워드·임베딩 경로입니다.
-
-명시적인 화면 요청은 합의한 업무 안에서 등록 메뉴를 확인해 안내합니다. 구분할 수 있는 복합 질문은 최대 세 요청으로 나눕니다. 분류기는 요청별로 호출하고 동작 계획은 한 번에 받습니다. 후속 위치 질문은 이전 답변의 링크 중 현재 브랜드와 권한에 맞는 등록 화면만 다시 안내합니다.
-
-두 모델이 `NULL`에 동의한 질문도 프랜솔의 등록 메뉴 위치를 명시적으로 물으면 권한을 확인해 안내합니다. 매장 상태를 묻는 질문은 기존 리뷰·QSC 요약을 사용하며, 매장을 특정할 수 없을 때는 선택한 기준과 매장명을 답변에 표시합니다.
-
-**로컬 Jeff PoC**
-
-1. Python 3.12와 uv가 필요합니다. [Jeff v1.2](https://github.com/firelex/jeff/releases/tag/v1.2)를 준비하고, 실험에 사용한 체크포인트 `jeff-legacy/Jeff-Qwen3.5-0.8B`의 `d86f657f503245be5291e3c69e573bf48033aa50` 리비전을 로컬에 내려받습니다.
-2. 이 저장소에서 `python -m evaluation.stage_jeff_adapter <로컬 LoRA 학습 결과 폴더>`로 6개 라벨용 어댑터를 `output/jeff-adapters/fransol-six`에 준비합니다. 체크포인트와 어댑터 가중치는 각 환경에 준비합니다.
-3. Jeff 체크아웃에서 Jeff 서버를 실행합니다. 아래 경로에는 각 환경의 절대 경로를 넣습니다. GPU 환경에서는 `JEFF_DEVICE=cuda`를 사용할 수 있습니다.
-
-   ```bash
-   JEFF_CHECKPOINT=/path/to/jeff-checkpoint \
-   JEFF_ADAPTERS=/path/to/fransol-agent/output/jeff-adapters \
-   JEFF_DEVICE=cpu JEFF_LORA_PRECISION=float32 PORT=8765 \
-     uv run --no-default-groups --extra lora jeff-serve
-   ```
-
-4. 프랜솔 서버 실행 시 `INTENT_PROVIDER=jeff`와 `LLM_PROVIDER=ollama`를 설정합니다. 기본 모델 이름은 `fransol-six`입니다. 다른 로컬 포트를 사용하면 프랜솔 서버의 `JEFF_PORT`도 함께 지정합니다.
-
-**Windows PowerShell에서 채팅 비교**
-
-저장소 루트에서 각 명령을 별도 터미널에서 실행합니다. 두 화면 모두 `/api/chat`을 사용합니다.
+이 저장소의 루트에서 가상환경을 만들고 서버와 기본 검색에 필요한 패키지를 설치한다. 루트에 포함된 가상 데이터를 그대로 사용하면 된다. `gen_data.py`는 샘플을 다시 생성할 때 사용하며 일부 `data/*.json` 파일을 덮어쓴다.
 
 ```powershell
-# 기존 키워드·SRoBERTa 라우팅
-$env:LLM_PROVIDER = 'none'
-$env:INTENT_PROVIDER = 'none'
-.\.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 18770
+uv venv --python 3.12.16 --seed .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+### 2. Ollama 모델 준비
+
+Ollama for Windows를 설치한 뒤 모델을 내려받는다. 기본 API 주소는 `http://localhost:11434`다. [Ollama Windows 설치 안내](https://docs.ollama.com/windows)
+
 ```powershell
-# Jeff LoRA 라우팅. JEFF_PORT는 위에서 실행한 Jeff 서버의 포트로 지정합니다.
-$env:LLM_PROVIDER = 'ollama'
-$env:LLM_MODEL = 'qwen2.5:7b'
+ollama pull qwen2.5:7b
+(Invoke-RestMethod 'http://localhost:11434/api/tags').models | Select-Object -ExpandProperty name
+```
+
+### 3. Jeff 체크포인트와 FranSOL LoRA 준비
+
+Jeff v1.2 체크아웃과 기본 체크포인트를 준비한다. FranSOL 루트에서 [공개 LoRA](https://huggingface.co/KUcarrot/fransol-six-lora)를 내려받는다.
+
+```powershell
+.\.venv\Scripts\hf.exe download KUcarrot/fransol-six-lora --revision dcae77ac5ffb1a0741ddc671d756e9dd27ad2e4e --local-dir .\output\jeff-adaptersransol-six
+```
+
+새로 학습한 LoRA는 [어댑터 준비 스크립트](evaluation/stage_jeff_adapter.py)로 준비할 수 있다.
+
+별도 PowerShell에서 **Jeff 체크아웃 루트**로 이동한다. 기본 체크포인트가 없다면 PoC에 사용한 리비전을 내려받는다. 체크포인트를 이미 준비했다면 실행 시 해당 경로를 지정한다.
+
+```powershell
+uv sync --locked --no-default-groups --extra lora --python 3.12.16
+uv run --no-default-groups hf download jeff-legacy/Jeff-Qwen3.5-0.8B `
+    --revision d86f657f503245be5291e3c69e573bf48033aa50 `
+    --local-dir .\checkpoints\fransol-base
+```
+
+`JEFF_ADAPTERS`를 FranSOL 어댑터 상위 폴더의 절대 경로로 바꾼다. 그 아래의 `fransol-six` 폴더명이 FranSOL의 `JEFF_MODEL`과 일치해야 한다.
+
+```powershell
+$env:JEFF_CHECKPOINT = (Resolve-Path '.\checkpoints\fransol-base').Path
+$env:JEFF_ADAPTERS = 'C:\path\to\fransol-agent\output\jeff-adapters'
+$env:JEFF_HOST = '127.0.0.1'
+$env:JEFF_DEVICE = 'cpu'
+$env:JEFF_LORA_PRECISION = 'float32'
+$env:PORT = '8765'
+uv run --no-default-groups --extra lora jeff-serve
+```
+
+확인용 터미널에서 Jeff의 준비 상태와 어댑터 이름을 확인한다. FranSOL의 Jeff 클라이언트는 `127.0.0.1`로 접속하며 `JEFF_PORT`로 포트를 선택한다. [Jeff v1.2 서버](https://github.com/firelex/jeff/blob/v1.2/src/jeff/server.py)
+
+```powershell
+$jeff = Invoke-RestMethod 'http://127.0.0.1:8765/health'
+$jeff.status
+$jeff.adapters.'fransol-six'
+```
+
+### 4. FranSOL 서버 실행
+
+FranSOL 루트에서 다음 값을 설정하고 서버를 시작한다. 위의 Jeff 서버에서 `PORT`를 변경했다면 아래 `JEFF_PORT`에 같은 값을 넣는다.
+
+```powershell
 $env:INTENT_PROVIDER = 'jeff'
 $env:JEFF_MODEL = 'fransol-six'
-$env:JEFF_PORT = '18765'
-.\.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 18769
+$env:JEFF_PORT = '8765'
+$env:LLM_PROVIDER = 'ollama'
+$env:LLM_MODEL = 'qwen2.5:7b'
+$env:SEARCH_MODE = 'embedding'
+$env:QUESTION_LOG = 'off'
+.\.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 8082
 ```
 
-**TypeSafe JEV 전환**
+브라우저에서 [FranSOL 데모](http://127.0.0.1:8082/)를 열고 우측 하단 채팅에서 `교육 이수율 화면 어디야?`를 입력한다. 화면은 마지막 응답에 사용된 경로를 표시한다. `/api/info`는 설정된 경로를 보여주므로, 모델 호출까지 확인하려면 아래 `/api/chat` 예제에서 `routing`과 `llm`을 함께 확인한다. 임베딩이 처음 필요해질 때 기본 모델의 ONNX 가중치 약 440 MB를 내려받을 수 있다.
 
-프랜솔 서버에 `INTENT_PROVIDER=jev`와 `TYPESAFE_API_KEY`를 설정합니다. 기본 모델은 `jev-latest`이고, `JEV_MODEL`로 버전을 지정할 수 있습니다. 호출 주소는 TypeSafe의 [System One API](https://docs.typesafe.ai/api/system-one)입니다.
+## 실행 예시
 
-### AI가 하는 일 (질문 이해만)
+| 질문 | 확인할 응답 |
+| --- | --- |
+| 교육 이수율 화면 어디야? | LMS의 교육 현황 안내와 이동 버튼 |
+| 아이스 아메리카노 레시피 알려줘 | 등록된 레시피의 제조 정보와 레시피 링크 |
+| 에스프레소 머신 청소 어떻게 해? | 관련 매뉴얼과 청소 절차 |
+| 어제 리뷰가 안 좋았던 매장은? | 가상 리뷰의 기간별 집계와 대표 불만 |
+| 부산서면점 QSC 결과 어때? | 매장의 점검 결과와 주요 감점 항목 |
+| QSC 점검표 새로 만들고 싶어 | 매장점검표 관리 화면의 생성 창으로 이동하는 링크 |
+| 급여명세서 보내려면? | 데모의 본사 직원 역할에 해당 메뉴 권한이 없다는 안내 |
 
-```
-질문 ──▶ 규칙·임베딩 ──이해함──────────────────────────────▶ 서버가 데이터로 답변
-              │
-              └─이해 못 함─▶ AI: 질문 문장 → {유형, 매장, 지역, 기간, 긍정/부정, 검색어}
-                                  │
-                                  └▶ 서버가 표준 질문으로 바꿔("지난주 홍대입구점 불만 리뷰") 데이터로 답변
-```
+데모에서 `어제`나 `지난주`는 가상 데이터 기준일인 `2026-11-26`을 기준으로 계산한다. 등록 메뉴 위치와 조회 결과는 가상 데이터와 권한 설정에 따라 달라진다. [날짜와 데이터 로딩](tools.py)
 
-- AI에 보내지 않는 것: 대화 기록, 리뷰 본문·점수 같은 조회 결과, 매장 목록.
-- **보내기 전에 가립니다 (`mask.py`)**: 매장명·사람 이름·전화·이메일·주소·7자리 이상 번호를 `[매장1]`, `[이름1]`, `[전화1]`, `[이메일1]`, `[주소1]`, `[번호1]`로 바꿔 보내고, AI 답 속 기호는 서버 안에서 되돌립니다. 기호와 원래 글자의 짝은 메모리에만 두고 저장하지 않습니다.
-  ```
-  "강남역점 김민수 점장 010-1234-5678 연락처"  →  AI에는 "[매장1] [이름1] 점장 [전화1] 연락처"
-  ```
-- **애매하면 보내지 않습니다**: 가린 뒤에도 7자리 이상 숫자(한글로 쓴 번호 포함)나 `@`가 남으면 AI에 보내지 않고 규칙 답변을 씁니다.
-- **질문 기록은 가린 질문만** `output/question_log.jsonl`에 남깁니다 (원래 질문·기호 짝은 남기지 않음). `QUESTION_LOG=off`로 끌 수 있습니다.
-- AI 답이 정해진 형식(`llm.py`의 `SCHEMA`)을 벗어나면 버리고 규칙 답변을 씁니다.
-- 새 AI를 붙이려면 `llm.py`에 `complete_json()`을 가진 클래스 하나를 만들고 `PROVIDERS`에 등록합니다.
+확인용 PowerShell에서 같은 질문을 API로 보낼 수 있다. 요청 본문은 UTF-8로 인코딩한다.
 
-### AI 정확도 확인
+```powershell
+$baseUrl = 'http://127.0.0.1:8082'
+Invoke-RestMethod "$baseUrl/api/info" |
+    Select-Object intent_provider, llm, model, llm_route, search
 
-```bash
-LLM_PROVIDER=ollama .venv/bin/python -m evaluation.llm_eval     # 질문 30개 이해 정확도 → output/llm_eval_*.md
-LLM_PROVIDER=ollama .venv/bin/python regression.py --llm        # AI를 켠 상태로 회귀 테스트
-.venv/bin/python -m evaluation.mask_test                         # 마스킹: 개인정보 30문항 유출 0건, 일반 질문 그대로인지
+$body = @{ message = '교육 이수율 화면 어디야?' } | ConvertTo-Json
+$reply = Invoke-RestMethod -Method Post -Uri "$baseUrl/api/chat" `
+    -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+$reply | ConvertTo-Json -Depth 6
 ```
 
-| AI | 질문 이해 (30문항, 모든 칸 정답) | 질문 유형 | 응답 시간 | 회귀 테스트 |
-|---|---|---|---|---|
-| 없음 (규칙 + 임베딩) | - | - | 즉시 | 50/50 · 47/47 |
-| Ollama `qwen2.5:7b` (Intel Mac, CPU), 가린 질문으로 | 28/30 (93%) | 29/30 (97%) | 평균 약 11초 | 50/50 · 47/47, 회귀 0 |
+Jeff + Ollama로 정상 처리된 교육 화면 요청에서는 `routing=jeff`, `classification.category=education`, `llm.provider=ollama`와 `answer`의 화면 링크를 확인한다. `routing=legacy`에 `fallback_reason`이 있으면 해당 요청이 보조 경로에서 처리된 것이다. 앞 답변의 화면을 다시 가리키는 요청이나 서버가 먼저 처리하는 범위·권한 안내에는 모델 분류 필드가 생략될 수 있다.
 
-같은 30문항을 처음부터 끝까지 돌리면, 규칙만으로는 "조금 더 알려 주세요"로 되묻던 질문 6개를 AI를 켰을 때 모두 맞게 답합니다.
-예) "지난주 홍대입구점 손님들 불평한 거" → 지난주 홍대입구점 부정 리뷰, "알바 교육 들었나 확인" → 교육 현황 화면, "청결 상태 나쁜 매장 알려줘" → QSC 하위 매장.
+## Configuration
 
-AI는 규칙이 이해 못 한 질문에만 쓰기 때문에(기본 `LLM_ROUTE=fallback`), 대부분의 질문은 지금처럼 바로 답합니다.
+### Provider Selection
 
-## 구조
+FranSOL 서버의 의도 분류기와 동작 판단 모델은 각각 환경 변수로 선택한다. 환경 변수를 설정한 PowerShell에서 서버를 다시 시작한다. `INTENT_PROVIDER`와 `LLM_PROVIDER`의 기본값은 각각 `jeff`와 `ollama`다.
 
-```
-data/menu_map.json   실제 프랜솔 메뉴 30개 화면의 위치·주소·설명·키워드
-data/*.json          더미 데이터 (매장 14, 레시피 23, 매뉴얼 11, QSC 24)
-data/mock_reviews.json  리뷰 분석용 가상 리뷰 205건
-data/reviews.json    생성기가 출력하는 리뷰 732건 샘플
-templates/           팀원용 가상 데이터 입력 양식(엑셀)
-tools.py             에이전트 도구 4개: 문서 검색 / 리뷰 집계 / QSC 조회 / 화면 찾기 (키워드 + 임베딩 점수)
-embed.py             임베딩 검색: 질문 유형 판단(예시 문장과 비교), 문서·메뉴 벡터 캐시(data/.embed_cache)
-compare.py           같은 질문을 키워드 검색 vs 임베딩 검색으로 돌려 나란히 비교
-regression.py        회귀 테스트: 질문별 정답 글자 확인 (임베딩·키워드 모드)
-agent.py             답변 만들기 (규칙 + 임베딩). 이해 못 한 질문만 llm.py로 조건을 받아 다시 처리
-llm.py               AI 연결부: none / ollama / claude 중 선택, 가린 질문 → 조건(JSON)만 받음
-mask.py              AI에 보내기 전 매장명·이름·전화·이메일·주소·번호를 기호로 가리고 되돌림
-server.py            FastAPI (/api/chat, /api/data)
-web/                 프랜솔 모양 모의 화면 + 우측 하단 위젯(widget.js)
+| 실행 구성 | `INTENT_PROVIDER` | `LLM_PROVIDER` |
+| --- | --- | --- |
+| 로컬 주 실행 | `jeff` | `ollama` |
+| 분류기만 API로 전환 | `jev` | `ollama` |
+| 동작 판단 모델만 API로 전환 | `jeff` | `claude` |
+| 두 모델을 API로 전환 | `jev` | `claude` |
+| 보조 경로 단독 실행 | `none` | `none` |
+
+#### Jeff → TypeSafe JEV API
+
+FranSOL 서버를 실행하는 환경에 `TYPESAFE_API_KEY`를 넣고 `INTENT_PROVIDER=jev`를 설정한다. `JEV_MODEL`의 기본값은 `jev-latest`다. 코드에서 TypeSafe의 `https://api.typesafe.ai/v1/systemone`으로 마스킹한 질문과 분류 기준을 보낸다. 로컬 Jeff LoRA와 TypeSafe JEV는 같은 업무 라벨을 요청하며, 전환 시 분류 결과나 되묻기 빈도는 대표 질문으로 다시 확인한다. [TypeSafe System One](https://docs.typesafe.ai/api/system-one)
+
+```powershell
+$env:INTENT_PROVIDER = 'jev'
 ```
 
-핵심 원칙: **AI는 질문 이해만 하고, 데이터는 보지 않습니다.**
-숫자·메뉴 위치·지침은 항상 서버가 데이터에서 만듭니다.
+확인할 필드는 `/api/info`의 `intent_provider=jev`와 `/api/chat`의 `routing=jev`, `classification.provider=jev`다. 현재 Jeff 경로에는 특정 경계 사례에서 두 라벨로 다시 분류하는 로직이 있다. **JEV 전환 시 이 재분류는 적용되지 않는다.** [분류 클라이언트](intent_classifier.py) · [재분류 조건](agent.py)
 
-지역 조회는 `data/shops.json`에 지정한 가상 지역과 리뷰의 매장 ID를 연결해 집계합니다. 홍대점(`ST101`)과 신촌점(`ST102`)에는 가상 리뷰가 각각 3건, 2건 있습니다. 평균 별점은 별점을 남긴 리뷰만 사용하며, AI 스코어는 5점 만점으로 표시합니다.
+#### Ollama → Claude API
 
-## 실제 프랜솔에 붙일 때
+설치한 의존성에 Anthropic SDK가 포함되어 있다. 서버를 실행하는 환경에 `ANTHROPIC_API_KEY`를 넣는다. `LLM_PROVIDER=claude`로 바꾸고, `LLM_MODEL`에 위솝에서 사용할 Claude 모델 ID를 지정한다. 로컬 실행과 같은 터미널을 쓰면 이전에 설정한 `qwen2.5:7b` 값을 Claude 모델 ID로 덮어쓴다. 아래 값은 현재 코드의 Claude 기본 모델이다. [Claude Python SDK](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python)
 
-1. **데이터 연결**: 프랜솔에는 별도 API가 없으므로, 위솝 개발팀이 `tools.py`의 함수 내부만 내부 DB·서비스 조회로 교체합니다. 에이전트와 위젯은 그대로 씁니다.
-   레시피·매뉴얼 본문은 이미 텍스트로 추출돼 있다고 가정했습니다(PoC는 더미 텍스트).
-2. **권한**: 로그인한 사용자의 브랜드·담당 매장 데이터만 조회되도록 조회 함수에 사용자 정보를 넘겨야 합니다.
-3. **위젯·채널톡 배치**: `widget.js`와 패널 HTML을 전 페이지에 삽입합니다. 채널톡 버튼은 지금 자리(오른쪽 아래 구석)에 그대로 두고, AI 버튼은 그 **왼쪽에 나란히** 둡니다.
-   두 창은 같은 자리에 열리므로 한 번에 하나만 열리게 채널톡 SDK의 `ChannelIO('showMessenger')`·`ChannelIO('hideMessenger')`와 연결합니다(`widget.js`의 `showAI`·`showHuman`).
-   도우미 창의 "상담원 연결"과, 두 번 연속 이해하지 못했을 때 나오는 상담원 연결 버튼이 채널톡을 엽니다. 모의 화면의 채널톡 버튼은 자리만 보여주는 모형입니다.
-4. **딥링크 개선 요청(개발팀, 이번 기간 미반영)**: 현재 프랜솔은 레시피·매뉴얼·리뷰 화면에 주소로 검색어를 넘길 수 없어, PoC 이동 버튼은 목록 화면 바로가기까지입니다.
-   `?keyword=`, `?id=`, `?shop=`, `?start=&end=` 파라미터를 받도록 하면 "검색된 상태로 열기"가 됩니다.
-   (QSC 점검표·모듈·운영계획은 `?openCreate...=true`로 생성 창 열기가 이미 지원됩니다.)
-5. **검색**: 키워드 + 임베딩을 섞어 씁니다. 임베딩 모델은 서버 안에서 돌아가 **데이터가 외부로 나가지 않습니다.**
-   문서가 수천 건 이상이 되면 벡터 DB(예: Elasticsearch·OpenSearch의 벡터 검색, pgvector)로 옮깁니다.
-   실제 매뉴얼 본문이 들어오면 문단 단위로 잘라 임베딩해야 정확도가 올라갑니다.
-6. **LLM**: 사내 승인 모델로 바꿀 수 있도록 AI 호출은 `llm.py` 한 곳에 모여 있고, `LLM_PROVIDER`로 고릅니다.
-   PoC는 로컬 Ollama(`qwen2.5:7b`)로 검증했고, Claude는 연결만 해 두었습니다(실제 키로는 미검증). 위솝 키로 `LLM_PROVIDER=claude python -m evaluation.llm_eval`을 한 번 돌려 정확도를 확인하세요.
+```powershell
+$env:LLM_PROVIDER = 'claude'
+$env:LLM_MODEL = 'claude-sonnet-5-5'
+```
 
-## 검색 방식 비교와 임계값 실험
+확인할 필드는 `/api/info`의 `llm=claude`와 `/api/chat`의 `llm.provider=claude`다. Claude에는 호환 스키마를 보내고, 복합 질문의 계획 개수와 입력 건수 일치는 서버에서 검증한다. 기존 PoC에서 확인한 로컬 LLM은 Ollama의 `qwen2.5:7b`다. Claude 실제 키를 사용한 호출은 검증 전이며, JEV + Claude 조합도 운영에 연결하기 전에 승인된 키와 모델로 검증해야 한다. [LLM 연결 구현](llm.py) · [동작 계획 스키마](chat_planner.py)
 
-- `python regression.py`는 질문 50개를 임베딩·키워드 모드로 돌려 정답 글자가 있는지 확인합니다. 전에 되던 답이 깨지면(회귀) 종료 코드 1. PR 전에 꼭 돌립니다.
-- `python compare.py`는 같은 질문을 키워드 모드와 기본 임베딩 모드에서 실행합니다.
-- `python -m evaluation.calibrate_thresholds`는 `data/team/`의 의도 250문항, 메뉴 50문항, 예외 56문항으로 SRoBERTa 기준을 보정하고 결과를 `output/embedding-thresholds/`에 저장합니다.
-- `python -m evaluation.compare_embeddings`는 추가로 `torch`와 `transformers`를 설치한 평가 환경에서 E5-large, KoE5, SRoBERTa를 비교합니다.
+### Environment Variables
 
-### 초기 E5 비교 결과
+| 변수 | 현재 기본값 | 사용 위치와 의미 |
+| --- | --- | --- |
+| `INTENT_PROVIDER` | `jeff` | `jeff` 또는 `jev`면 두 모델을 쓰는 채팅 경로, `none`이면 보조 경로 |
+| `JEFF_MODEL` | `fransol-six` | 로컬 Jeff에 요청하는 어댑터 이름 |
+| `JEFF_PORT` | `8765` | 로컬 Jeff 접속 포트. 접속 호스트는 `127.0.0.1`이며 호출 타임아웃은 10초 |
+| `JEV_MODEL` | `jev-latest` | TypeSafe API 모델 ID. 호출 타임아웃은 10초 |
+| `TYPESAFE_API_KEY` | 미설정 | JEV 호출용 Bearer 키 |
+| `LLM_PROVIDER` | `ollama` | `ollama`, `claude` 또는 `none` |
+| `LLM_MODEL` | Ollama `qwen2.5:7b`, Claude `claude-sonnet-5-5` | 선택한 LLM에 보낼 모델 ID |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama 기본 주소. 클라이언트가 뒤에 `/api/chat`을 붙인다. |
+| `LLM_TIMEOUT` | Ollama `30`, Claude `30` | 모델 요청 타임아웃. 단위는 초다. |
+| `ANTHROPIC_API_KEY` | 미설정 | Anthropic SDK가 읽는 Claude API 키 |
+| `LLM_ROUTE` | `fallback` | `INTENT_PROVIDER=none`에서 LLM을 추가로 쓸 때 적용한다. `fallback`은 규칙 답변이 되묻기로 끝날 때, `always`는 모델 호출이 가능한 질문마다 조건 추출을 시도한다. |
+| `SEARCH_MODE` | `embedding` | 서버 측 의미 검색을 켠다. `keyword`로 설정하면 임베딩을 끈다. |
+| `EMBED_MODEL` | `jhgan/ko-sroberta-multitask` | 서버 내 검색에 쓰는 임베딩 모델. 다른 FastEmbed 모델을 선택할 경우 `fastembed`를 설치한다. |
+| `EMBED_MODEL_DIR` | `data/.embed_cache/models` | 모델 가중치와 토크나이저를 준비하는 경로 |
+| `QUESTION_LOG` | `output/question_log.jsonl` | 질문을 마스킹한 뒤 기록하는 파일 경로. `off`면 저장을 끈다. |
 
-| 질문 | 키워드 | 임베딩 |
-|---|---|---|
-| 손님들이 요즘 뭐 때문에 화났어? | ❌ 이해 못 함 | ✅ 리뷰 분석 |
-| 부산 매장 평판 어때? | ❌ 매장리스트 화면 | ✅ 리뷰 분석 |
-| 직원 월급 어디서 줘? | ❌ 멤버리스트 | ✅ 노무(급여) |
-| 우유 들어간 음료 뭐 있어? | ❌ 레시피 화면만 안내 | ✅ 카페라떼 |
-| 따뜻한 거 말고 차가운 커피 만드는 법 | ❌ 못 찾음 | ✅ 콜드브루 |
-| 가게 문 닫을 때 뭐 해야 돼? | ❌ 이해 못 함 | ⚠️ 오픈 체크리스트 (정답: 마감) |
-| 알바생 교육 다 들었는지 확인하고 싶어 | ⚠️ 교육 관리 | ✅ 교육 현황 |
-| 홍대점 장사 잘 돼? | ❌ 이해 못 함 | ⚠️ 리뷰 분석은 하지만 홍대점만 골라내지 못함 |
+`AGENT_MODE=claude`는 `LLM_PROVIDER`가 비어 있을 때 이전 설정과의 호환을 위해 읽는다. Claude는 `LLM_MODEL`이 없을 때 `CLAUDE_MODEL`, `AGENT_MODEL`, 기본 모델 순으로 확인한다. Jeff 서버에 주는 `JEFF_CHECKPOINT`, `JEFF_ADAPTERS`, `PORT` 등은 위 [Quick Start](#3-jeff-체크포인트와-fransol-lora-준비)의 별도 터미널에서 설정한다.
 
-임베딩이 못 하는 것: 날짜 계산('지난달' → 10월은 규칙으로 처리), 부정 표현, 여러 데이터를 엮은 종합 판단.
-이 부분은 `LLM_PROVIDER`로 AI를 켜면 질문 이해를 AI가 보완합니다(답변은 여전히 서버가 만듦).
+현재 앱은 프로세스 환경 변수를 읽는다. 로컬 PowerShell에서는 `$env:변수명`으로 설정하고, 위솝 배포 환경에서는 실행 프로세스에 값을 주입한다. `.env.example`을 `.env`로 복사하면 앱이 자동으로 읽는다. 프로세스 환경 변수가 우선한다. 키는 README, 명령 예제, 로그에 실제 값을 적지 않는다.
 
-## 작업 규칙
+### Fallback and Comparison
 
-커밋 메시지, 브랜치, PR 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따릅니다.
+아래 명령은 별도 FranSOL 서버를 `8083` 포트에서 띄워 보조 경로를 비교한다. `SEARCH_MODE=keyword`로 바꾸면 키워드만 사용하는 버전으로 실행할 수 있다. 동일한 검색 도구는 Jeff + LLM 경로에서도 메뉴와 문서를 찾을 때 사용한다.
+
+```powershell
+$env:INTENT_PROVIDER = 'none'
+$env:LLM_PROVIDER = 'none'
+$env:SEARCH_MODE = 'embedding'
+$env:QUESTION_LOG = 'off'
+.\.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 8083
+```
+
+주 경로에서 분류기를 사용할 수 없거나 LLM이 타임아웃·오류를 반환하면 서버가 해당 요청을 보조 경로로 처리한다. 대표적인 `fallback_reason`은 `classifier_unavailable`, `planner_timeout`, `planner_unavailable`, `planner_invalid_json`, `unsafe_after_masking`이다. 두 모델의 업무 판단이 다를 때는 어느 업무를 찾는지 묻는다. 임베딩 모델 로드에 실패한 경우 검색은 키워드 방식으로 이어진다.
+
+## Architecture
+
+### Repository Tree
+
+```text
+fransol-agent/
+├── .python-version                       Python 실행 버전
+├── .env.example                          환경 변수 예시
+├── requirements.txt                      실행 의존성
+├── config.py                             환경 변수와 기본값
+├── demo_data.py                          가상 데이터 로딩
+├── date_ranges.py                        질문의 조회 기간 해석
+├── server.py                             FastAPI 진입점, 요청 모델, API, 정적 파일, 질문 로그
+├── agent.py                              reply()에서 주 경로와 보조 경로 선택, 권한과 답변 조립
+├── intent_classifier.py                  Jeff/JEV 클라이언트, 분류 기준과 라벨 검증
+├── chat_planner.py                       ActionPlan/CompoundPlan 스키마, LLM 동작 판단 결과 검증
+├── llm.py                                Ollama/Claude 호출, 보조 경로의 조건 추출
+├── mask.py                               질문의 개인정보 마스킹과 전송 전 확인
+├── normalize.py                          오타, 기간, 매장·리뷰·문서 표현 정규화
+├── tools.py                              데이터 로딩, 메뉴·문서 검색, 리뷰·QSC 집계, 링크 생성
+├── embed.py                              SRoBERTa 로딩, 벡터 캐시, 검색 단계별 유사도 기준
+├── web/
+│   ├── index.html                        프랜솔 모의 화면과 채팅·채널톡 패널
+│   ├── widget.js                         입력과 대화 기록, /api/chat 호출, 경로 표시, 이동 버튼
+│   ├── app.js                            /api/data에서 샘플을 읽어 모의 화면 구성
+│   └── style.css                         모의 화면과 위젯 스타일
+├── data/
+│   ├── menu_map.json                     메뉴 ID, 주소, 표시 이름, 역할, 키워드
+│   ├── shops.json                        가상 매장과 지역
+│   ├── mock_reviews.json                 챗봇과 리뷰 화면에서 사용하는 가상 리뷰
+│   ├── reviews.json                      생성기가 출력하는 리뷰 샘플
+│   ├── qsc.json                          가상 매장 점검 결과
+│   ├── recipes.json                      가상 레시피 본문과 공개 설정
+│   ├── manuals.json                      가상 매뉴얼 본문과 공개 설정
+│   ├── team/                             의도·메뉴·문서·리뷰 범위 평가 문항과 데이터
+│   └── .embed_cache/                     로컬 임베딩 모델·벡터 캐시, 실행 시 생성
+├── evaluation/
+│   ├── stage_jeff_adapter.py             FranSOL LoRA를 Jeff v1.2 어댑터 경로에 준비
+│   ├── test_intent_classifier.py          모의 모델 호출로 분류·동작·되묻기·장애 전환 검사
+│   ├── mask_test.py                      개인정보 예제와 정상 질문의 마스킹 검사
+│   ├── check_document_search.py          검색된 문서 ID, 근거 문구, 비공개 문서 처리 확인
+│   ├── llm_eval.py                        보조 경로의 LLM 조회 조건 추출 평가
+│   └── calibrate_thresholds.py            SRoBERTa 검색의 점수와 순위 차이 기준 보정
+├── regression.py                         임베딩·키워드 양쪽의 대표 질문 회귀 검사
+├── compare.py                            같은 질문의 키워드·임베딩 답변 비교
+├── gen_data.py                           가상 데이터와 선택 사항인 엑셀 출력 생성
+├── templates/                            팀 가상 데이터 입력 양식
+├── output/                               로컬 어댑터, 실험 결과, 로그 등 Git 제외 경로
+├── NORMALIZE.md                          표현 정규화 설계와 검토 사항
+└── CONTRIBUTING.md                       커밋, 브랜치, PR, 샘플 데이터 작업 규칙
+```
+
+### Request Flow
+
+```text
+web/widget.js
+└── POST /api/chat → server.chat()
+    └── agent.reply()
+        ├── 질문 보정 및 후속 질문 해석
+        ├── Jeff 또는 JEV + LLM
+        │   ├── agent._guard() → 지원 범위와 역할 확인
+        │   ├── intent_classifier.classify() → 마스킹 → Jeff/JEV → 업무 라벨
+        │   ├── chat_planner.plan() / plan_many() → 마스킹 → llm.provider()
+        │   │   └── Ollama 또는 Claude → 동작 계획 JSON → Pydantic 검증
+        │   ├── 분류와 계획의 업무 비교 → 필요한 경우 되묻기
+        │   └── agent._execute_plan()
+        │       ├── normalize.py → 기간, 지역, 매장 등 조회 조건
+        │       └── tools.py → 등록 메뉴, 문서, 리뷰, QSC → 서버 답변과 링크
+        └── 보조 경로 → 규칙 + 키워드/임베딩 → 서버 답변과 링크
+```
+
+1. **질문과 이전 맥락을 해석한다.** `server.chat()`이 `message`, `history`, `brand_id`, `role`을 받는다. `agent.reply()`가 오타를 보정하고 직전 되묻기와 이어진 짧은 답변을 연결한다. 이전 링크를 가리키는 질문은 현재 브랜드와 역할에서 허용된 등록 메뉴인지 다시 확인한다.
+2. **업무를 분류한다.** `intent_classifier.py`가 마스킹한 질문을 `review`(매장 리뷰), `qsc`(매장 점검), `manual`(운영 매뉴얼), `recipe`(레시피), `education`(LMS), `NULL`(지원 범위 밖) 중 하나로 분류한다. 입력에서 범위 밖 요청이나 비공개 문서를 확인하는 검사가 모델 호출 앞에 있다.
+3. **동작을 결정한다.** `chat_planner.py`가 마스킹한 질문과 업무 라벨을 LLM에 보낸다. 계획에는 `open_screen`, `query_data`, `read_document`, `compare_periods`, `list_documents`, `clarify` 중 하나와 필요한 추가 조건이 들어간다. 2~3개로 나눌 수 있는 복합 요청은 각각 분류하고 동작 계획은 한 번에 받는다.
+4. **서버가 계획을 실행한다.** 두 판단이 일치하면 서버가 원문에서 기간·매장·지역 같은 조건을 추출한다. 메뉴 목록과 역할, 문서 공개 여부를 확인해 허용된 데이터와 링크로 답변을 만든다. 판단이 다르면 업무를 되묻는다. 두 판단이 `NULL`이어도 등록 메뉴 위치를 명시적으로 물은 경우 권한을 확인해 안내할 수 있다.
+5. **위젯이 답변을 표시한다.** `widget.js`가 `answer`의 상대 경로 링크를 이동 버튼으로 표시하고 `routing`으로 해당 요청의 처리 경로를 갱신한다.
+
+### Code Reading Guide
+
+1. [server.py](server.py)에서 채팅 입력과 응답 경계를 확인하고, [agent.py](agent.py)의 `reply()`와 `_planned_answer()`에서 주 경로와 장애 전환을 읽는다.
+2. [intent_classifier.py](intent_classifier.py)에서 Jeff/JEV가 받는 질문과 라벨을 확인한다. [chat_planner.py](chat_planner.py)의 `ActionPlan`과 `CompoundPlan`을 보면 LLM이 정하는 범위를 알 수 있다. 실제 모델 요청 구현은 [llm.py](llm.py)에 있다.
+3. [agent.py](agent.py)의 `_execute_plan()`에서 어떤 조회 함수를 부르는지 확인한다. [tools.py](tools.py)의 `find_screen()`, `search_docs()`, `get_review_stats()`, `get_qsc_results()`가 메뉴와 데이터 제공 방식을 보여준다. 표현을 기간·지역·업무 조건으로 바꾸는 규칙은 [normalize.py](normalize.py)와 [NORMALIZE.md](NORMALIZE.md)에 있다.
+4. [web/widget.js](web/widget.js)에서 서버 응답이 이동 버튼과 경로 표시로 이어지는 방식을, [evaluation/test_intent_classifier.py](evaluation/test_intent_classifier.py)에서 복합 질문·되묻기·모델 장애 사례를 확인한다.
+
+### Search, Data, and Privacy
+
+- **검색과 집계**. `tools.py`가 가상 리뷰의 매장 ID를 `data/shops.json`과 연결해 지역을 계산한다. 평균 별점은 별점 값이 있는 리뷰를 기준으로 계산한다. AI 스코어는 5점 만점으로 표시한다. 문서와 메뉴는 키워드와 임베딩을 함께 사용한다. 기본 SRoBERTa에서 보조 경로의 의도 선택 기준은 1위 점수 0.62와 1·2위 차이 0.16이며, 메뉴 검색 기준은 1위 0.70이다. 문서별 기준은 `embed.py`의 `SROBERTA_GATES`에 있다.
+- **모델 입력**. 모델에는 마스킹한 질문과 분류·계획에 필요한 지시를 전달한다. 후속 질문은 서버에서 이전 질문과 결합한 문장이 전달될 수 있다. 대화 기록 전체와 서버의 조회 결과, 리뷰 본문과 점수, 매장 목록은 모델 호출 본문에서 제외한다.
+- **마스킹과 기록**. `mask.py`가 매장명, 이름, 전화번호, 이메일, 주소, 긴 번호 등을 치환한다. 마스킹 뒤에도 긴 번호나 `@`가 남으면 모델 전송을 중단한다. 질문 로그를 켜면 마스킹된 질문, 시각, 모드·의도 등 메타데이터를 `QUESTION_LOG` 경로에 저장한다. [검색 도구](tools.py) · [마스킹](mask.py) · [질문 기록](server.py)
+
+## API
+
+| 경로 | 용도 |
+| --- | --- |
+| `GET /` | 모의 화면과 채팅 위젯 |
+| `GET /docs` | FastAPI의 요청 모델과 엔드포인트 확인 |
+| `GET /api/info` | 현재 서버의 `intent_provider`, `llm`, `model`, `search`, `llm_route` 등의 설정 확인 |
+| `POST /api/chat` | 질문과 선택 입력인 `history`, `brand_id`, `role`을 받아 채팅 결과 반환 |
+| `GET /api/data/{name}` | 모의 화면이 읽는 샘플 데이터. `menu`, `recipes`, `manuals`, `reviews`, `qsc`, `shops`를 허용한다. |
+| `GET /static/{path}` | `web/`의 정적 파일 제공 |
+
+`/api/chat`은 `message`가 필수다. `history`는 `role`이 `user` 또는 `assistant`이고 `content`가 문장인 이전 대화 목록이며, 생략 시 빈 목록을 쓴다. 데모의 기본 `brand_id`는 `298`, `role`은 본사 직원인 `staff`다. `master`는 본부 마스터 데모 역할이며, 메뉴 권한은 `data/menu_map.json`의 `roles`에 있다.
+
+응답의 `answer`는 사용자에게 보여줄 텍스트다. `routing`은 해당 요청의 경로인 `jeff`, `jev`, `legacy`를 나타낸다. `classification`은 단일 분류, `classifications`는 복합 요청의 분류 목록이다. 모델이 호출된 응답에는 `llm`이 제공될 수 있으며, 장애 전환 시 `fallback_reason`을 확인할 수 있다. [FastAPI 진입점](server.py) · [응답 조립](agent.py)
+
+## WESOP Integration
+
+| 연결 지점 | 위솝에서 확인하거나 연결할 부분 |
+| --- | --- |
+| 내부 데이터 | `tools.py`가 읽는 가상 JSON을 프랜솔 내부 DB나 서비스 조회로 연결한다. PoC 설계 당시 별도 프랜솔 API를 사용하지 않았고, 레시피와 매뉴얼 본문은 텍스트로 준비되어 있다고 가정했다. |
+| 로그인과 권한 | 데모 위젯은 요청 본문에 브랜드 ID와 역할을 넣는다. 운영에서는 인증된 세션에서 브랜드·역할·담당 매장 범위를 가져와 조회 단계에 적용한다. `/api/data/{name}`의 샘플 제공 경로도 운영 배포에서 처리 방식을 정한다. |
+| 채널톡과 위젯 | 프랜솔 PC 웹에 위젯을 삽입하고 AI 버튼은 채널톡 버튼 왼쪽에 배치한다. `widget.js`의 `showAI`와 `showHuman`을 실제 채널톡 SDK의 열기·닫기 동작과 연결한다. 데모의 상담원 연결은 모의 패널을 연다. |
+| 화면 이동 | 레시피·매뉴얼·리뷰의 운영 화면에서 `keyword`, `id`, `shop`, `start`, `end` 같은 쿼리를 지원하는지 확인한다. QSC 점검표·모듈·운영계획의 생성 창은 `openCreate*` 쿼리를 사용한다. |
+| 모델과 로그 | 내부 승인 모델과 키를 결정하고 JEV·Claude 각각의 실제 호출과 대체 경로를 검증한다. 모델 캐시, 문의 로그 저장 여부와 보관 위치도 배포 환경에서 정한다. |
+| 검색 규모 | 실제 매뉴얼이 들어오면 문단 단위 색인과 검색 근거 표시를 확인한다. 문서가 수천 건 규모로 늘어날 때는 현재 로컬 색인의 속도와 용량을 측정해 벡터 저장소 도입을 판단한다. |
+
+커밋, 브랜치, PR과 데이터 작업 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따른다.
+
+## Jeff LoRA
+
+[FranSOL 6개 의도 분류 LoRA 다운로드](https://huggingface.co/KUcarrot/fransol-six-lora)

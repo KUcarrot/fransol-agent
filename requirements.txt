@@ -1,0 +1,18 @@
+# FastAPI server and environment loading
+fastapi==0.162.5
+pydantic==2.14.4
+python-dotenv==1.2.4
+uvicorn==0.54.0
+
+# Default SRoBERTa search
+huggingface-hub==1.33.0
+numpy==2.2.6
+onnxruntime==1.23.2
+tokenizers==0.23.3
+
+# Claude API. Jeff and Ollama run as separate local services.
+anthropic==2.20.0
+
+# Optional dependencies
+# fastembed==0.9.1  (alternative embedding models)
+# openpyxl         (demo data export to Excel)

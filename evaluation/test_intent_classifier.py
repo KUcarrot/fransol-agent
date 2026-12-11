@@ -1,12 +1,13 @@
 import json
 import os
 import unittest
+from types import SimpleNamespace
 from urllib.error import URLError
 from unittest.mock import patch
 
 import chat_planner as P
 import intent_classifier as C
-from llm import OllamaProvider
+from llm import ClaudeProvider, OllamaProvider
 from chat_planner import ActionPlan
 from server import ChatIn, chat
 
@@ -341,6 +342,36 @@ class IntentClassifierTest(unittest.TestCase):
         complete.assert_called_once()
         self.assertIn("[매장1]", complete.call_args.args[2])
         self.assertNotIn("홍대점", complete.call_args.args[2])
+
+    @patch("anthropic.Anthropic")
+    def test_claude_compound_wire_schema_preserves_server_validation(self, client):
+        claude = ClaudeProvider()
+        send = client.return_value.beta.messages.create
+        questions = ["홍대점 리뷰 보여줘", "위생 매뉴얼 보여줘"]
+        categories = ["review", "manual"]
+        steps = [
+            {"category": "review", "action": "query_data"},
+            {"category": "manual", "action": "read_document"},
+        ]
+        content = SimpleNamespace(type="text", text=json.dumps({"steps": steps}))
+        send.return_value = SimpleNamespace(stop_reason="end_turn", content=[content])
+
+        with patch("chat_planner.L.provider", return_value=claude):
+            plans, sent = P.plan_many(questions, categories)
+            self.assertTrue(sent)
+            self.assertEqual([plan.category for plan in plans], categories)
+            wire_steps = send.call_args.kwargs["output_config"]["format"]["schema"][
+                "properties"
+            ]["steps"]
+            self.assertNotIn("minItems", wire_steps)
+            self.assertNotIn("maxItems", wire_steps)
+            self.assertEqual(P.COMPOUND_SCHEMA["properties"]["steps"]["minItems"], 2)
+            self.assertEqual(P.COMPOUND_SCHEMA["properties"]["steps"]["maxItems"], 3)
+            for wrong_steps in (steps[:1], [*steps, steps[0]], steps * 2):
+                with self.subTest(count=len(wrong_steps)):
+                    content.text = json.dumps({"steps": wrong_steps})
+                    with self.assertRaisesRegex(P.PlanningUnavailable, "planner_invalid_json"):
+                        P.plan_many(questions, categories)
 
     @patch.dict(os.environ, {"INTENT_PROVIDER": "jeff"})
     @patch("server.QUESTION_LOG", "off")
