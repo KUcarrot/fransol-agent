@@ -1,27 +1,24 @@
-"""에이전트가 쓰는 도구(데이터 조회 함수).
-
-실제 프랜솔에 붙일 때는 이 파일의 함수 내부만 프랜솔 API/DB 호출로 바꾸면 된다.
-에이전트(agent.py)와 화면(web/)은 그대로 둔다.
-"""
-import json
+"""프랜솔 메뉴·문서 검색과 리뷰·QSC 집계 도구를 제공한다."""
 import re
-from urllib.parse import quote
 from collections import Counter, defaultdict
-from datetime import date, timedelta
-from pathlib import Path
+from urllib.parse import quote
 
 import embed as E
 import normalize as N
+from config import DEMO_BRAND_ID, DEMO_TODAY as TODAY
+from date_ranges import resolve_date_range
+from demo_data import records
+from normalize import compact_text as _norm
 
-DATA = Path(__file__).parent / "data"
-TODAY = date(2026, 11, 26)  # 더미 데이터 기준일 (gen_data.py와 동일)
-
-
-def _load(name):
-    return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
-
-
-MENU = _load("menu_map")["menus"]
+MENU = records("menu")
+RECIPES = records("recipes")
+MANUALS = records("manuals")
+QSC = records("qsc")
+SHOPS = records("shops")
+REVIEWS = records("reviews")
+SHOP_NAMES = [s["name"] for s in SHOPS]
+REVIEW_REGIONS = tuple(dict.fromkeys(s["region"] for s in SHOPS if s.get("region")))
+REVIEW_START = min(r["date"] for r in REVIEWS)
 ROLE_NAMES = {"master": "본부 마스터", "staff": "본사직원"}
 DEFAULT_ROLE = "staff"   # 본사직원 계정 기준으로 동작
 
@@ -32,50 +29,6 @@ def can_see(menu, role):
 
 def menu_by_id(menu_id):
     return next(x for x in MENU if x["id"] == menu_id)
-RECIPES, MANUALS = _load("recipes"), _load("manuals")
-QSC, SHOPS = _load("qsc"), _load("shops")
-SHOP_NAMES = [s["name"] for s in SHOPS]
-REVIEW_REGIONS = tuple(dict.fromkeys(s["region"] for s in SHOPS if s.get("region")))
-
-
-def _load_reviews():
-    # 가상 매장 목록의 숫자 ID를 리뷰의 ST 표기로 변환한다.
-    shops_by_id = {f"ST{shop['id']:03d}": shop for shop in SHOPS}
-    platforms = {"naver": "네이버", "kakao": "카카오맵", "google": "구글"}
-    sentiments = {"positive": "긍정", "neutral": "중립", "negative": "부정"}
-    rows = []
-    for review in _load("mock_reviews"):
-        shop = shops_by_id.get(review["store_id"], {})
-        categories = review.get("categories") or ["기타"]
-        rating = review.get("rating")
-        rows.append({
-            **review,
-            "id": int(review["review_id"].removeprefix("REV")),
-            "shop": shop.get("name", review["store_id"]),
-            "region": shop.get("region"),
-            "date": review["visited_at"][:10],
-            "platform": platforms.get(review["platform"], review["platform"]),
-            "sentiment": sentiments.get(review["sentiment"], review["sentiment"]),
-            "categories": categories,
-            "category": ", ".join(categories),
-            "review_keywords": review.get("review_keywords") or [],
-            "text": review.get("content", ""),
-            "rating": rating,
-            "rating_missing": rating is None,
-            "has_reply": review.get("has_reply"),
-        })
-    return rows
-
-
-REVIEWS = _load_reviews()
-REVIEW_START = min(r["date"] for r in REVIEWS)   # 리뷰 데이터가 있는 첫날
-
-STOP = ["레시피", "매뉴얼", "알려줘", "알려 줘", "보여줘", "보여 줘", "어떻게", "만드는", "만들어", "법", "방법",
-        "좀", "뭐야", "있어", "찾아줘", "찾아", "어디", "어디서", "봐", "보는", "화면", "해줘", "렛시피", "요", "?", "!"]
-
-
-def _norm(s):
-    return re.sub(r"\s+", "", s.lower())
 
 
 # 여러 메뉴에 공통으로 쓰이는 별칭: 단독 히트는 되묾 대상 (synonyms 규칙 1)
@@ -97,9 +50,7 @@ def _bigrams(s):
 
 def _score(query, candidates):
     """간단한 한국어 검색: 별칭 정확 일치 > 제목 포함 > 글자 2개 단위 겹침."""
-    q = query
-    for w in STOP:
-        q = q.replace(w, " ")
+    q = N.remove_search_stop_words(query)
     qn, qb = _norm(q), _bigrams(q)
     if not qn:
         return 0
@@ -138,138 +89,10 @@ def _score(query, candidates):
 
 
 def path_for(menu_id, brand_id, **params):
-    m = next(x for x in MENU if x["id"] == menu_id)
+    m = menu_by_id(menu_id)
     p = m["path"].replace("{brandId}", str(brand_id))
     q = "&".join(f"{k}={quote(str(v))}" for k, v in params.items() if v not in (None, ""))
     return p + ("?" + q if q else "")
-
-
-def resolve_date_range(text):
-    """'어제', '지난주', '이번 달' 같은 말을 날짜 범위로."""
-    t = _norm(text or "")
-    special = _special_range(t)   # '지난주말'·'이번주말'은 '지난주'·'이번주'보다 먼저 본다
-    if special:
-        return special
-    if "그제" in t or "그저께" in t:
-        d = TODAY - timedelta(days=2); return d, d, "그제"
-    if "어제" in t:
-        d = TODAY - timedelta(days=1); return d, d, "어제"
-    if "오늘" in t:
-        return TODAY, TODAY, "오늘"
-    if "지난주" in t or "저번주" in t:
-        start = TODAY - timedelta(days=TODAY.weekday() + 7); return start, start + timedelta(days=6), "지난주"
-    if "이번주" in t:
-        return TODAY - timedelta(days=TODAY.weekday()), TODAY, "이번 주"
-    if "지난달" in t or "저번달" in t:
-        end = TODAY.replace(day=1) - timedelta(days=1)
-        return end.replace(day=1), end, f"지난달({end.month}월)"
-    if "이번달" in t:
-        return TODAY.replace(day=1), TODAY, f"이번 달({TODAY.month}월)"
-    # '최근 N일' = 오늘을 포함해 N일 (시작일·종료일 모두 포함이라 시작은 오늘 - (N-1)일)
-    if "한달" in t or "30일" in t:
-        return TODAY - timedelta(days=29), TODAY, "최근 30일"
-    m = _RECENT_DAYS.search(t)
-    if m and 1 <= int(m.group(1)) <= 366:
-        days = int(m.group(1))
-        return TODAY - timedelta(days=days - 1), TODAY, f"최근 {days}일"
-    months = _month_range(t)
-    if months:
-        return months
-    return TODAY - timedelta(days=6), TODAY, "최근 7일"   # '최근 일주일'·기간 언급 없음
-
-
-# '9월', '10~11월', '10월부터 11월까지' (띄어쓰기 없앤 문장 기준).
-# '10월 3주차', '10월 마지막 날', '11월 25일'처럼 달 안의 특정 날짜는 여기서 다루지 않는다(미지원 기간 안내).
-_MONTH_RANGE = re.compile(r"(\d{1,2})월?(?:~|-|부터)(\d{1,2})월(?:까지)?")
-_MONTH_ONE = re.compile(r"(?<!\d)(\d{1,2})월(?!(?:제)?\d|마지막|첫|둘째|셋째|넷째|다섯째|말|초|중순)")
-
-
-def _month_start(month):
-    year = TODAY.year if month <= TODAY.month else TODAY.year - 1
-    return date(year, month, 1)
-
-
-def _month_end(month):
-    start = _month_start(month)
-    nxt = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
-    return min(nxt - timedelta(days=1), TODAY)
-
-
-_MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})월(\d{1,2})일")
-_MONTH_LAST = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:마지막날|마지막일|말일)")
-_MONTH_FIRST = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:첫날|첫째날)")
-_MONTH_WEEK = re.compile(r"(?<!\d)(\d{1,2})월(?:의)?(?:제)?(\d|첫|둘|셋|넷|다섯|마지막)(?:주차|째주|번째주|째주차|주)(?!년)")
-_WEEK_ORDINAL = {"첫": 1, "둘": 2, "셋": 3, "넷": 4, "다섯": 5}
-_RECENT_DAYS = re.compile(r"(?:최근|지난)(\d{1,3})일(?!차)")
-_RECENT_WEEKS = re.compile(r"(?:최근|지난)(\d{1,2})주(?!차|째)")
-_RECENT_YEARS = re.compile(r"최근(?:(\d)|일|한)년")
-# 공휴일 연휴 (더미 데이터 연도 기준)
-HOLIDAYS = {"추석": (date(2026, 9, 24), date(2026, 9, 26)), "설날": (date(2026, 2, 16), date(2026, 2, 18)),
-            "설연휴": (date(2026, 2, 16), date(2026, 2, 18))}
-
-
-def _special_range(t):
-    """주말·연휴·'N월 마지막 날'·'N월 첫날'·'N월 N주차'·'최근 N주'·'최근 1년'."""
-    if "주말" in t:
-        last_sunday = TODAY - timedelta(days=(TODAY.weekday() + 1) % 7)
-        if "지난주말" in t or "저번주말" in t:
-            last_sunday = TODAY - timedelta(days=TODAY.weekday() + 1)
-        start = last_sunday - timedelta(days=1)
-        label = "지난 주말" if "지난주말" in t or "저번주말" in t else "주말"
-        return start, last_sunday, label
-    for name, (start, end) in HOLIDAYS.items():
-        if name in t:
-            return start, min(end, TODAY), f"{name.replace('연휴', '')} 연휴"
-    m = _MONTH_LAST.search(t)
-    if m and 1 <= int(m.group(1)) <= 12:
-        start = _month_start(int(m.group(1)))
-        nxt = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
-        day = nxt - timedelta(days=1)
-        return day, day, f"{day.month}월 마지막 날"
-    m = _MONTH_FIRST.search(t)
-    if m and 1 <= int(m.group(1)) <= 12:
-        day = _month_start(int(m.group(1)))
-        return day, day, f"{day.month}월 첫날"
-    m = _MONTH_WEEK.search(t)
-    if m and 1 <= int(m.group(1)) <= 12:
-        first = _month_start(int(m.group(1)))   # 1주차 = 1일이 들어 있는 주 (월~일), 달 안으로 자름
-        last_day = date(first.year + (first.month == 12), first.month % 12 + 1, 1) - timedelta(days=1)
-        if m.group(2) == "마지막":
-            start = max(last_day - timedelta(days=last_day.weekday()), first)
-            return start, min(last_day, TODAY), f"{first.month}월 마지막 주"
-        week = _WEEK_ORDINAL.get(m.group(2)) or int(m.group(2))
-        start = max(first - timedelta(days=first.weekday()) + timedelta(weeks=week - 1), first)
-        end = min(start + timedelta(days=6 - start.weekday()), _month_end(first.month))
-        if 1 <= week <= 6 and start.month == first.month and start <= end:
-            return start, end, f"{first.month}월 {week}주차"
-    m = _RECENT_WEEKS.search(t)
-    if m and 1 <= int(m.group(1)) <= 52:
-        weeks = int(m.group(1))
-        return TODAY - timedelta(days=7 * weeks - 1), TODAY, f"최근 {weeks}주"
-    m = _RECENT_YEARS.search(t)
-    if m:
-        years = int(m.group(1) or 1)
-        return TODAY - timedelta(days=365 * years - 1), TODAY, f"최근 {years}년"
-    return None
-
-
-def _month_range(t):
-    m = _MONTH_DAY.search(t)
-    if m and 1 <= int(m.group(1)) <= 12:
-        try:
-            day = _month_start(int(m.group(1))).replace(day=int(m.group(2)))
-            return day, day, f"{day.month}월 {day.day}일"
-        except ValueError:
-            pass
-    m = _MONTH_RANGE.search(t)
-    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 12:
-        a, b = int(m.group(1)), int(m.group(2))
-        return _month_start(a), _month_end(b), f"{a}~{b}월"
-    m = _MONTH_ONE.search(t)
-    if m and 1 <= int(m.group(1)) <= 12:
-        month = int(m.group(1))
-        return _month_start(month), _month_end(month), f"{month}월"
-    return None
 
 
 SHOP_TERMS = {_norm(name): name for name in SHOP_NAMES}
@@ -791,7 +614,7 @@ def _menu_term_hit(query, brand_id, sizes=()):
     return {"kind": "recipe", "uncertain": True, "candidates": [row["title"] for row in rows]}
 
 
-def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, allow_uncertain_intent=False):
+def search_docs(query, kind="any", brand_id=DEMO_BRAND_ID, limit=3, role=DEFAULT_ROLE, query_vector=None, *, allow_uncertain_intent=False):
     """등록 이름으로 찾고, 못 찾으면 동의어로 한 번 더, 그래도 없으면 메뉴 이름 일부로 찾는다."""
     hits = _search_docs_once(query, kind, brand_id, limit, role, query_vector, allow_uncertain_intent=allow_uncertain_intent)
     if hits:
@@ -808,7 +631,7 @@ def search_docs(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, que
     return []
 
 
-def _search_docs_once(query, kind="any", brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, allow_uncertain_intent=False):
+def _search_docs_once(query, kind="any", brand_id=DEMO_BRAND_ID, limit=3, role=DEFAULT_ROLE, query_vector=None, *, allow_uncertain_intent=False):
     """등록 이름을 확인하고, 설명형 질문에만 원본 유사도 기준을 적용한다."""
     if limit <= 0:
         return []
@@ -955,7 +778,7 @@ def _mentions(category, review):
     words = " ".join([review.get("text") or "", *review.get("selected_keywords", []), *review.get("review_keywords", [])])
     return bool(pattern and pattern.search(words))
 
-def get_review_stats(date_from, date_to, shop=None, brand_id=298, *, region=None, shops=None,
+def get_review_stats(date_from, date_to, shop=None, brand_id=DEMO_BRAND_ID, *, region=None, shops=None,
                      sentiment=None, exclude_sentiment=None, platform=None, rating=None,
                      rating_min=None, rating_max=None, has_reply=None, category=None):
     targets = None
@@ -1025,7 +848,7 @@ CAT_NAME = {"Q": "품질(Q)", "S": "서비스(S)", "C": "청결(C)"}
 SHOP_REGION = {s["name"]: s.get("region") for s in SHOPS}
 
 
-def get_qsc_results(shop=None, brand_id=298, region=None):
+def get_qsc_results(shop=None, brand_id=DEMO_BRAND_ID, region=None):
     latest = {}
     for q in sorted(QSC, key=lambda x: x["date"]):
         if region is None or SHOP_REGION.get(q["shop"]) == region:
@@ -1046,7 +869,7 @@ def get_qsc_results(shop=None, brand_id=298, region=None):
     return {"results_lowest_first": out, "screen_path": path_for("qsc_dashboard", brand_id)}
 
 
-def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=298):
+def get_qsc_stats(date_from=None, date_to=None, region=None, brand_id=DEMO_BRAND_ID):
     """기간·지역 안의 QSC 점검 건수, 평균 총점, 매장별 지난 점검 대비 변화. 날짜가 없으면 전체 기간."""
     rows = sorted(
         (q for q in QSC
@@ -1111,7 +934,7 @@ def _menu_result(menu, query, brand_id):
     }
 
 
-def find_screen(query, brand_id=298, limit=3, role=DEFAULT_ROLE, query_vector=None, *, group=None, menu_ids=None):
+def find_screen(query, brand_id=DEMO_BRAND_ID, limit=3, role=DEFAULT_ROLE, query_vector=None, *, group=None, menu_ids=None):
     """권한 있는 메뉴만 돌려준다. 가장 잘 맞는 메뉴가 권한 밖이면 denied에 담아 '볼 수 없는 메뉴'라고 안내하게 한다.
     메뉴 이름·구체적인 키워드가 질문에 그대로 있으면 두 모드 모두 그 메뉴 ('QSC 점검표 만들기' → 점검표, QSC 대시보드 아님)."""
     menus = MENU if group is None else [

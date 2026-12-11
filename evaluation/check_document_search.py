@@ -1,12 +1,12 @@
 """문서 검색 회귀 검증. SEARCH_MODE=keyword와 embedding에서 각각 실행한다."""
 
 import json
+import os
 import re
 from collections import Counter
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import agent
 import embed
 import tools
 
@@ -26,6 +26,8 @@ def document_links(answer):
 
 
 def check_documents():
+    import agent
+
     cases = json.loads((DATA / "document_search_queries.json").read_text(encoding="utf-8"))
     counts = Counter()
     semantic = embed.MODEL_NAME == embed.SROBERTA and embed.available()
@@ -70,4 +72,5 @@ def check_documents():
 
 
 if __name__ == "__main__":
+    os.environ.update(INTENT_PROVIDER="none", LLM_PROVIDER="none")
     print(dict(check_documents()))

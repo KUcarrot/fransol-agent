@@ -1,12 +1,12 @@
-"""Six FranSOL categories through Jeff or TypeSafe Jev's System One API."""
+"""Jeff 또는 TypeSafe JEV의 System One API로 프랜솔 업무를 분류한다."""
 
-from contextlib import closing
 import http.client
 import json
-import os
-from typing import Literal, cast
 import unicodedata
+from contextlib import closing
+from typing import Literal, cast
 
+import config
 import mask as M
 import normalize as N
 import tools as T
@@ -52,13 +52,14 @@ class UnsafeQuestion(QuestionRejected):
     """The masked question still contains sensitive data."""
 
 
-def provider_name():
-    return os.environ.get("INTENT_PROVIDER", "none").strip().lower() or "none"
+def provider_name() -> str:
+    """현재 요청에 사용할 의도 분류기 이름을 반환한다."""
+    return config.intent_provider()
 
 
 def classify(question: str, *, alternatives: tuple[Category, Category] | None = None) -> Category:
     provider = provider_name()
-    if provider not in {"jeff", "jev"}:
+    if provider not in config.PLANNED_INTENT_PROVIDERS:
         raise ClassificationUnavailable("INTENT_PROVIDER에 jeff 또는 jev를 설정해 주세요.")
 
     text = unicodedata.normalize("NFC", question.strip())
@@ -73,21 +74,21 @@ def classify(question: str, *, alternatives: tuple[Category, Category] | None = 
 
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if provider == "jev":
-        key = os.environ.get("TYPESAFE_API_KEY", "").strip()
+        model, key = config.jev_settings()
         if not key:
             raise ClassificationUnavailable("TYPESAFE_API_KEY를 설정해 주세요.")
         headers["Authorization"] = f"Bearer {key}"
-        model = os.environ.get("JEV_MODEL", "").strip() or "jev-latest"
-        connection = http.client.HTTPSConnection("api.typesafe.ai", timeout=10)
+        connection = http.client.HTTPSConnection(
+            "api.typesafe.ai", timeout=config.INTENT_TIMEOUT
+        )
     else:
-        model = os.environ.get("JEFF_MODEL", "").strip() or "fransol-six"
         try:
-            port = int(os.environ.get("JEFF_PORT", "8765"))
-            if not 1 <= port <= 65535:
-                raise ValueError
+            model, port = config.jeff_settings()
         except ValueError:
             raise ClassificationUnavailable("JEFF_PORT를 올바른 포트 번호로 설정해 주세요.") from None
-        connection = http.client.HTTPConnection("127.0.0.1", port=port, timeout=10)
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", port=port, timeout=config.INTENT_TIMEOUT
+        )
 
     criteria = QUESTION["criteria"]
     choice = QUESTION

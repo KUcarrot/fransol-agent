@@ -367,11 +367,12 @@ def _ok(answer, expect):
 
 def run(mode, use_llm=False):
     cases = [c for c in CASES if (c[2] if len(c) > 2 else {}).get("only", mode) == mode]
-    env = dict(os.environ, SEARCH_MODE=mode)
+    env = dict(os.environ, SEARCH_MODE=mode, PYTHONIOENCODING="utf-8")
     if not use_llm:
-        env.update(LLM_PROVIDER="none", AGENT_MODE="rule")
+        env.update(INTENT_PROVIDER="none", LLM_PROVIDER="none")
     res = subprocess.run([sys.executable, "-c", CHILD, json.dumps([c[0] for c in cases], ensure_ascii=False)],
-                         capture_output=True, text=True, env=env, cwd=os.path.dirname(os.path.abspath(__file__)))
+                         capture_output=True, encoding="utf-8", env=env,
+                         cwd=os.path.dirname(os.path.abspath(__file__)))
     line = next((l for l in res.stdout.splitlines() if l.startswith("@@")), None)
     if not line:
         sys.exit(res.stderr[-2000:])
@@ -410,6 +411,10 @@ if __name__ == "__main__":
             continue
         failed += report(mode, rows)
         summary.append(f"{mode} {sum(1 for r in rows if r[0] in '✅🆕')}/{len(rows)}")
-    llm_note = f" (AI: {os.environ.get('LLM_PROVIDER', 'none')})" if use_llm else ""
+    llm_note = ""
+    if use_llm:
+        import config
+
+        llm_note = f" (의도 분류: {config.intent_provider()}, LLM: {config.llm_provider()})"
     print(f"\nPR 본문용 → 회귀 테스트{llm_note}: {' · '.join(summary)} 통과, 회귀 {failed}건")
     sys.exit(1 if failed else 0)
