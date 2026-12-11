@@ -39,8 +39,15 @@ ollama pull qwen2.5:7b
 Jeff v1.2 체크아웃과 기본 체크포인트를 준비한다. FranSOL 루트에서 [공개 LoRA](https://huggingface.co/KUcarrot/fransol-six-lora)를 내려받는다.
 
 ```powershell
-.\.venv\Scripts\hf.exe download KUcarrot/fransol-six-lora --revision dcae77ac5ffb1a0741ddc671d756e9dd27ad2e4e --local-dir .\output\jeff-adaptersransol-six
+.\.venv\Scripts\hf.exe download KUcarrot/fransol-six-lora --revision dcae77ac5ffb1a0741ddc671d756e9dd27ad2e4e --local-dir .\output\downloads\fransol-six
+New-Item -ItemType Directory -Force -Path .\output\jeff-adapters\fransol-six | Out-Null
+@('adapter_config.json', 'adapter_model.safetensors', 'decision_config.json', 'readout.safetensors') |
+    ForEach-Object {
+        Copy-Item -LiteralPath (Join-Path '.\output\downloads\fransol-six' $_) -Destination '.\output\jeff-adapters\fransol-six'
+    }
 ```
+
+Jeff가 읽는 폴더에는 어댑터 파일 네 개만 복사한다. Hugging Face 다운로드 캐시는 다운로드 폴더에 둔다.
 
 새로 학습한 LoRA는 [어댑터 준비 스크립트](evaluation/stage_jeff_adapter.py)로 준비할 수 있다.
 

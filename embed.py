@@ -1,6 +1,7 @@
 """SRoBERTa를 사용한 로컬 의미 검색과 질문 분류."""
 import hashlib
 import json
+from pathlib import Path
 from threading import Lock
 
 import numpy as np
